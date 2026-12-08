@@ -31,21 +31,143 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 
 ---
 
-## Installation (No Technical Tools Required)
+## Installation
 
-Everyday users do **not** need Python, Git, Node.js, or any developer software.
+CobaltKey is distributed as source code and built locally into a native installer or app bundle for your operating system.
 
-### Windows
+> **Important:** Download or clone the **entire repository** rather than a single `installer/` subfolder. The platform build scripts bundle application source files (`src/`), icons (`assets/`), and `LICENSE` from the repository root.
 
-1. Download **`CobaltKey-Setup-1.0.0-win64.exe`** from Releases (or `releases/windows/`).
-2. Double-click the installer and follow the setup wizard.
-3. Launch **CobaltKey** from your Desktop shortcut or the Windows Start Menu.
+Quick links to the repository and platform build folders on GitHub:
+- **Repository:** https://github.com/hackerzcat/Secure-Password-Manager
+- **Direct ZIP Download:** https://github.com/hackerzcat/Secure-Password-Manager/archive/refs/heads/main.zip
+- **Windows Build Folder:** [`installer/windows/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/windows)
+- **macOS Build Folder:** [`installer/macos/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/macos)
+- **Linux Build Folder:** [`installer/linux/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/linux)
 
-*(A portable archive, `CobaltKey-1.0.0-win64-portable.zip`, is also available if you prefer running without installing.)*
+---
 
-### macOS & Linux
+### Windows Installation
 
-Packaging recipes and GitHub Actions release workflows are included for macOS (`.dmg`) and Linux (`.deb`, `.tar.gz`, and optional `.AppImage`). See [docs/INSTALLATION.md](docs/INSTALLATION.md) for platform details and build status.
+#### Prerequisites
+- **Python 3.10+** (with **Add Python to PATH** enabled during installation)
+- **Inno Setup 6 or 7** (download from [jrsoftware.org](https://jrsoftware.org/isinfo.php)) to compile the `.exe` setup wizard
+
+#### Steps
+1. Visit the [CobaltKey GitHub repository](https://github.com/hackerzcat/Secure-Password-Manager).
+2. Click **Code → Download ZIP** (or download the [main branch ZIP](https://github.com/hackerzcat/Secure-Password-Manager/archive/refs/heads/main.zip)) and extract the archive, or clone it with Git:
+   ```powershell
+   git clone https://github.com/hackerzcat/Secure-Password-Manager.git
+   ```
+3. Open **Command Prompt** or **PowerShell** inside the extracted/cloned repository folder (`Secure-Password-Manager`).
+4. Create a virtual environment and install the required Python packages:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\activate
+   pip install -r requirements.txt pyinstaller
+   ```
+5. Run the Windows build script from the repository root:
+   ```powershell
+   python installer/windows/build_release.py
+   ```
+6. Wait for the build to complete. The script automatically:
+   - Packages CobaltKey using PyInstaller in a temporary directory.
+   - Compiles the Windows setup wizard with Inno Setup.
+   - Moves the verified installer directly into the `installer/` folder.
+   - Deletes the `installer/windows/` folder and temporary build files once the `.exe` is verified.
+
+   After the script finishes, your `installer/` folder will contain:
+   ```text
+   installer/
+   └── CobaltKey-Setup-1.0.0-win64.exe
+   ```
+   *(Your [`installer/windows/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/windows) folder is removed automatically on success so only the ready-to-run installer remains.)*
+7. Open the `installer/` folder and double-click **`CobaltKey-Setup-1.0.0-win64.exe`**.
+8. Follow the setup wizard instructions to complete installation (you can optionally enable **Create a desktop shortcut** during setup).
+9. Launch **CobaltKey** from your **Desktop shortcut** or the **Windows Start Menu**.
+
+---
+
+### macOS Installation
+
+#### Prerequisites
+- **macOS 12.0 or later**
+- **Python 3.10+** (Xcode Command Line Tools / `hdiutil` are included with macOS)
+
+#### Steps
+1. Visit the [CobaltKey GitHub repository](https://github.com/hackerzcat/Secure-Password-Manager) (macOS build recipe is in [`installer/macos/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/macos)).
+2. Click **Code → Download ZIP** and extract it, or clone the repository in **Terminal**:
+   ```bash
+   git clone https://github.com/hackerzcat/Secure-Password-Manager.git
+   cd Secure-Password-Manager
+   ```
+3. Create a virtual environment and install the required Python packages:
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt pyinstaller
+   ```
+4. Make the macOS build script executable and run it:
+   ```bash
+   chmod +x installer/macos/build_dmg.sh
+   ./installer/macos/build_dmg.sh
+   ```
+   This builds `CobaltKey.app` and packages it into `releases/macos/CobaltKey-1.0.0-macOS.dmg`.
+5. Open **`releases/macos/CobaltKey-1.0.0-macOS.dmg`** in Finder and drag **`CobaltKey.app`** into the **Applications** folder.
+6. Launch **CobaltKey** from **Applications** or **Spotlight**.
+   *(On the first launch of a locally built unsigned app, macOS Gatekeeper may ask you to right-click `CobaltKey.app` and choose **Open**.)*
+
+---
+
+### Linux Installation
+
+#### Prerequisites
+- **Python 3.10+**
+- Qt 6 / X11 system libraries and packaging tools (`dpkg-dev` for `.deb` packages; optional `appimagetool` if you also want an `.AppImage`)
+
+#### Steps
+1. Visit the [CobaltKey GitHub repository](https://github.com/hackerzcat/Secure-Password-Manager) (Linux build recipe is in [`installer/linux/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/linux)).
+2. Click **Code → Download ZIP** and extract it, or clone the repository in a terminal:
+   ```bash
+   git clone https://github.com/hackerzcat/Secure-Password-Manager.git
+   cd Secure-Password-Manager
+   ```
+3. Install the required system libraries (Debian/Ubuntu example):
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 dpkg-dev
+   ```
+4. Create a virtual environment and install the required Python packages:
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt pyinstaller
+   ```
+5. Make the Linux build script executable and run it:
+   ```bash
+   chmod +x installer/linux/build_linux.sh
+   ./installer/linux/build_linux.sh
+   ```
+   This creates the following packages in `releases/linux/`:
+   - `cobaltkey_1.0.0_amd64.deb` (Debian/Ubuntu package)
+   - `CobaltKey-1.0.0-linux-x86_64.tar.gz` (Standalone archive for any Linux distribution)
+   - `CobaltKey-1.0.0-x86_64.AppImage` (Created automatically only if `appimagetool` is installed)
+6. Install and launch CobaltKey using your preferred format:
+   - **Debian / Ubuntu (`.deb`):**
+     ```bash
+     sudo dpkg -i releases/linux/cobaltkey_1.0.0_amd64.deb
+     cobaltkey
+     ```
+     You can also launch **CobaltKey** from your desktop application menu.
+   - **Standalone Archive (`.tar.gz`):**
+     ```bash
+     tar -xzf releases/linux/CobaltKey-1.0.0-linux-x86_64.tar.gz
+     ./CobaltKey-Linux/CobaltKey
+     ```
+   - **AppImage (`.AppImage`, if generated):**
+     ```bash
+     chmod +x releases/linux/CobaltKey-1.0.0-x86_64.AppImage
+     ./releases/linux/CobaltKey-1.0.0-x86_64.AppImage
+     ```
 
 ---
 
@@ -133,11 +255,19 @@ python -m src.main
 
 ### Building Standalone Installers
 
-Build scripts keep intermediate PyInstaller work files in temporary directories and place only the finished distributables into `releases/`:
+All build scripts keep intermediate PyInstaller work files in temporary directories:
 
 ```powershell
-# Windows (produces CobaltKey-Setup-1.0.0-win64.exe and portable ZIP in releases\windows\)
-.\.venv\Scripts\python.exe installer\build_release.py
+# Windows (outputs CobaltKey-Setup-1.0.0-win64.exe to installer/ and deletes installer/windows/)
+.\.venv\Scripts\python.exe installer\windows\build_release.py
+```
+
+```bash
+# macOS (outputs CobaltKey-1.0.0-macOS.dmg to releases/macos/)
+./installer/macos/build_dmg.sh
+
+# Linux (outputs .deb, .tar.gz, and optional .AppImage to releases/linux/)
+./installer/linux/build_linux.sh
 ```
 
 ---
