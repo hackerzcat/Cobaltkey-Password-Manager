@@ -35,21 +35,12 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 
 ### Windows Installation
 
-> **Warning:** After a successful build, the entire downloaded CobaltKey repository folder and all of its contents will be deleted automatically. Save any personal files outside that folder before running `build_release.py`.
+1. Open the `installer/windows` folder (or download `installer/windows/install.bat` from the CobaltKey repository).
+2. Double-click `install.bat`.
+3. The script automatically locates `CobaltKey-Setup-1.0.0-win64.exe` locally (or downloads it from GitHub Releases if not found locally) and launches the setup wizard.
+4. Follow the installation wizard to install CobaltKey.
 
-1. Download the `windows` folder from the CobaltKey repository.
-2. Extract the downloaded folder if necessary.
-3. Open the downloaded folder.
-4. Run `build_release.py` using Python:
-
-   ```bash
-   python build_release.py
-   ```
-
-5. Wait for the installer to be generated.
-6. After successful generation, the script automatically moves the installer outside the downloaded CobaltKey repository folder and deletes the entire downloaded repository folder.
-7. Run the generated `CobaltKey-Setup-1.0.0-win64.exe`.
-8. Follow the installation wizard to install CobaltKey.
+> No Python installation, Inno Setup configuration, or manual build commands are required.
 
 ---
 
@@ -185,11 +176,6 @@ python -m src.main
 ### Building Standalone Installers
 
 All build scripts keep intermediate PyInstaller work files in temporary directories:
-
-```powershell
-# Windows (outputs CobaltKey-Setup-1.0.0-win64.exe to installer/ and deletes installer/windows/)
-.\.venv\Scripts\python.exe installer\windows\build_release.py
-```
 
 ```bash
 # macOS (outputs CobaltKey-1.0.0-macOS.dmg to releases/macos/)
