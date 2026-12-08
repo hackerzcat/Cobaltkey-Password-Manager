@@ -1,14 +1,15 @@
 """Clean release packaging orchestrator for CobaltKey.
 
 Builds standalone Windows binaries in an isolated temporary directory so `build/` and
-`dist/` never clutter the project root, moves the verified installer executable directly
-into the parent `installer/` directory, and deletes the `windows/` build folder upon
-successful completion.
+`dist/` never clutter the project root, moves the verified installer executable into
+the repository's parent directory, and deletes the downloaded CobaltKey repository
+folder only after verifying the moved installer.
 """
 
 from __future__ import annotations
 
 import argparse
+import gc
 import os
 import platform
 import shutil
@@ -20,9 +21,11 @@ import time
 import zipfile
 from pathlib import Path
 
-WINDOWS_DIR = Path(__file__).resolve().parent
+SCRIPT_PATH = Path(__file__).resolve()
+WINDOWS_DIR = SCRIPT_PATH.parent
 INSTALLER_DIR = WINDOWS_DIR.parent
 ROOT = INSTALLER_DIR.parent
+REPO_PARENT = ROOT.parent
 VERSION = "1.0.0"
 
 INNO_CANDIDATES = (
@@ -58,61 +61,200 @@ def _verify_no_dev_artifacts(staged_dir: Path) -> None:
             raise RuntimeError(f"Unexpected dev artifact found in staged bundle: {path}")
 
 
-def _clear_readonly_and_retry(func, path: str) -> None:
-    """Clear read-only attributes on Windows before retrying removal."""
-    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
-    func(path)
+def _is_reparse_or_symlink(path: Path) -> bool:
+    """Return True if *path* is a symlink or Windows NTFS junction/reparse point."""
+    if path.is_symlink():
+        return True
+    if os.name == "nt":
+        try:
+            attrs = path.lstat().st_file_attributes
+            return bool(attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        except OSError:
+            return False
+    return False
 
 
-def _rmtree_force(path: Path) -> None:
-    """Recursively remove a directory tree across Python 3.10+ versions."""
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=lambda func, p, _exc: _clear_readonly_and_retry(func, p))
-    else:
-        shutil.rmtree(path, onerror=lambda func, p, _exc: _clear_readonly_and_retry(func, p))
+def _protected_paths() -> set[Path]:
+    """Return resolved user and system directories that must never be deleted."""
+    protected: set[Path] = set()
+    try:
+        home = Path.home().resolve()
+        protected.add(home)
+        for sub in ("Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music"):
+            protected.add((home / sub).resolve())
+    except RuntimeError:
+        pass
+
+    for env_var in (
+        "USERPROFILE",
+        "PUBLIC",
+        "ALLUSERSPROFILE",
+        "PROGRAMDATA",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "WINDIR",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "TEMP",
+        "TMP",
+    ):
+        val = os.environ.get(env_var)
+        if val:
+            protected.add(Path(val).resolve())
+    return protected
 
 
-def _cleanup_windows_dir(verified_exe: Path) -> None:
-    """Delete installer/windows/ only after verifying the moved .exe installer."""
+def _validate_repo_and_destination() -> tuple[Path, Path, Path, Path]:
+    """Identify and validate absolute repository and parent destination paths."""
+    script_resolved = Path(__file__).resolve()
+    win_resolved = script_resolved.parent
+    installer_resolved = win_resolved.parent
+    root_resolved = installer_resolved.parent
+    parent_resolved = root_resolved.parent
+
+    if not all(p.is_absolute() for p in (win_resolved, installer_resolved, root_resolved, parent_resolved)):
+        raise RuntimeError("Repository paths could not be resolved to absolute paths.")
+
+    if win_resolved.name != "windows" or installer_resolved.name != "installer":
+        raise RuntimeError(
+            f"Refusing cleanup: unexpected script location ({script_resolved}); "
+            "expected .../installer/windows/build_release.py."
+        )
+
+    if root_resolved == parent_resolved or (
+        root_resolved.anchor and root_resolved == Path(root_resolved.anchor).resolve()
+    ):
+        raise RuntimeError(f"Refusing cleanup: repository root cannot be a filesystem root ({root_resolved}).")
+
+    if root_resolved in _protected_paths():
+        raise RuntimeError(
+            f"Refusing cleanup: repository root resolved to a protected directory ({root_resolved})."
+        )
+
+    if not parent_resolved.is_dir():
+        raise RuntimeError(f"Refusing cleanup: destination parent directory does not exist ({parent_resolved}).")
+
+    if parent_resolved == root_resolved or root_resolved in parent_resolved.parents:
+        raise RuntimeError(
+            f"Refusing cleanup: destination directory ({parent_resolved}) is inside repository ({root_resolved})."
+        )
+
+    expected_markers = (
+        root_resolved / "src" / "main.py",
+        root_resolved / "requirements.txt",
+        win_resolved / "CobaltKey.spec",
+        win_resolved / "setup.iss",
+    )
+    missing = [str(p) for p in expected_markers if not p.is_file()]
+    if missing:
+        raise RuntimeError(
+            "Refusing cleanup: could not verify CobaltKey repository root (missing expected files: "
+            + ", ".join(missing)
+            + ")."
+        )
+
+    return win_resolved, installer_resolved, root_resolved, parent_resolved
+
+
+def _remove_tree_safe(root: Path) -> list[tuple[Path, str]]:
+    """Recursively delete *root* bottom-up without following symlinks or junctions."""
+    locked: list[tuple[Path, str]] = []
+
+    def _unlink_with_retry(path: Path) -> None:
+        for attempt in range(3):
+            try:
+                if path.is_symlink() or not path.exists():
+                    path.unlink(missing_ok=True)
+                    return
+                os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+                path.unlink()
+                return
+            except PermissionError as exc:
+                if attempt == 2:
+                    locked.append((path, str(exc)))
+                else:
+                    time.sleep(0.2)
+            except OSError as exc:
+                locked.append((path, str(exc)))
+                return
+
+    def _remove_dir(directory: Path) -> None:
+        try:
+            entries = list(directory.iterdir())
+        except OSError as exc:
+            locked.append((directory, str(exc)))
+            return
+
+        for entry in entries:
+            if _is_reparse_or_symlink(entry):
+                try:
+                    if entry.is_dir():
+                        entry.rmdir()
+                    else:
+                        _unlink_with_retry(entry)
+                except OSError:
+                    _unlink_with_retry(entry)
+            elif entry.is_dir():
+                _remove_dir(entry)
+            else:
+                _unlink_with_retry(entry)
+
+        for attempt in range(3):
+            try:
+                os.chmod(directory, stat.S_IWRITE | stat.S_IREAD)
+                directory.rmdir()
+                return
+            except PermissionError as exc:
+                if attempt == 2:
+                    locked.append((directory, str(exc)))
+                else:
+                    time.sleep(0.2)
+            except OSError as exc:
+                locked.append((directory, str(exc)))
+                return
+
+    _remove_dir(root)
+    return locked
+
+
+def _cleanup_repository_dir(verified_exe: Path) -> None:
+    """Delete the downloaded CobaltKey repository only after verifying the moved installer."""
+    _win_resolved, _installer_resolved, root_resolved, parent_resolved = _validate_repo_and_destination()
     exe_resolved = verified_exe.resolve()
-    installer_resolved = INSTALLER_DIR.resolve()
-    win_resolved = WINDOWS_DIR.resolve()
-    root_resolved = ROOT.resolve()
 
     if not exe_resolved.is_file() or exe_resolved.stat().st_size <= 0:
-        raise RuntimeError(f"Refusing cleanup: verified installer missing or empty: {verified_exe}")
-    if exe_resolved.parent != installer_resolved:
-        raise RuntimeError(f"Refusing cleanup: installer is not in {INSTALLER_DIR}: {verified_exe}")
-    if win_resolved in exe_resolved.parents:
-        raise RuntimeError(f"Refusing cleanup: installer is still inside {WINDOWS_DIR}: {verified_exe}")
-    if win_resolved.name != "windows" or win_resolved.parent != installer_resolved or win_resolved == root_resolved:
-        raise RuntimeError(f"Refusing cleanup: unexpected windows directory path: {WINDOWS_DIR}")
+        raise RuntimeError(f"Refusing cleanup: verified installer missing or empty: {exe_resolved}")
+    if exe_resolved.parent != parent_resolved:
+        raise RuntimeError(
+            f"Refusing cleanup: installer is not in parent directory {parent_resolved}: {exe_resolved}"
+        )
+    if exe_resolved == root_resolved or root_resolved in exe_resolved.parents:
+        raise RuntimeError(
+            f"Refusing cleanup: installer is still inside repository {root_resolved}: {exe_resolved}"
+        )
 
+    gc.collect()
     cwd = Path.cwd().resolve()
-    if cwd == win_resolved or win_resolved in cwd.parents:
-        os.chdir(str(installer_resolved))
+    if cwd == root_resolved or root_resolved in cwd.parents:
+        os.chdir(str(parent_resolved))
 
-    for child in list(win_resolved.iterdir()):
-        if child.is_dir() and not child.is_symlink():
-            _rmtree_force(child)
-        else:
-            try:
-                child.unlink()
-            except PermissionError:
-                os.chmod(child, stat.S_IWRITE | stat.S_IREAD)
-                child.unlink()
+    print(f"Removing downloaded CobaltKey repository folder: {root_resolved}")
+    locked_items = _remove_tree_safe(root_resolved)
 
-    for _ in range(3):
-        try:
-            win_resolved.rmdir()
-            return
-        except PermissionError:
-            time.sleep(0.2)
+    if not root_resolved.exists():
+        print(f"Repository cleanup complete. Removed: {root_resolved}")
+        print(f"Installer is ready at: {exe_resolved}")
+        return
 
     print(
-        f"Note: Removed all build files inside {win_resolved}, but the empty folder is "
-        "currently locked by your active shell/window. Change directory out of it (cd ..) to remove it."
+        f"Note: Removed repository files, but {len(locked_items)} item(s) could not be deleted "
+        "because they are currently locked by an active shell or Python process:"
     )
+    for locked_path, reason in locked_items[:5]:
+        print(f"  - {locked_path}: {reason}")
+    print(f"Change directory out of {root_resolved} (cd ..) and remove any remaining empty folder manually.")
+    print(f"Installer is safe and ready at: {exe_resolved}")
 
 
 def build_windows(*, portable_zip: bool = False, installer: bool = True) -> list[Path]:
@@ -131,11 +273,19 @@ def build_windows(*, portable_zip: bool = False, installer: bool = True) -> list
             "Download or clone the full CobaltKey repository before running the build script."
         )
 
+    output_dir = REPO_PARENT if installer else INSTALLER_DIR
+    if installer:
+        _validate_repo_and_destination()
+
+    print(f"Building CobaltKey for Windows from repository: {ROOT}")
+    print(f"Installer output directory: {output_dir}")
+
     with tempfile.TemporaryDirectory(prefix="cobaltkey_win_build_") as tmp_dir:
         tmp_root = Path(tmp_dir)
         work_dir = tmp_root / "work"
         dist_dir = tmp_root / "dist"
 
+        print("Step 1/4: Packaging CobaltKey executable with PyInstaller...")
         env = os.environ.copy()
         env["COBALTKEY_BUILD_MODE"] = "onedir"
         _run(
@@ -160,7 +310,7 @@ def build_windows(*, portable_zip: bool = False, installer: bool = True) -> list
         _verify_no_dev_artifacts(staged_app_dir)
 
         if portable_zip:
-            zip_path = INSTALLER_DIR / f"CobaltKey-{VERSION}-win64-portable.zip"
+            zip_path = output_dir / f"CobaltKey-{VERSION}-win64-portable.zip"
             with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
                 for item in staged_app_dir.rglob("*"):
                     if item.is_file():
@@ -173,6 +323,7 @@ def build_windows(*, portable_zip: bool = False, installer: bool = True) -> list
                 raise RuntimeError(
                     "Inno Setup compiler (ISCC.exe) was not found. Install Inno Setup 6 or 7 to build the Windows installer."
                 )
+            print("Step 2/4: Compiling Windows installer with Inno Setup...")
             inno_out = tmp_root / "inno_out"
             inno_out.mkdir(parents=True, exist_ok=True)
             last_exc: Exception | None = None
@@ -199,8 +350,9 @@ def build_windows(*, portable_zip: bool = False, installer: bool = True) -> list
             if not built_setup.is_file() or built_setup.stat().st_size <= 0:
                 raise RuntimeError("Inno Setup finished but expected installer executable was not found or is empty.")
 
-            final_setup = INSTALLER_DIR / built_setup.name
-            tmp_target = INSTALLER_DIR / f".{built_setup.name}.tmp"
+            print(f"Step 3/4: Moving installer outside repository to {REPO_PARENT}...")
+            final_setup = REPO_PARENT / built_setup.name
+            tmp_target = REPO_PARENT / f".{built_setup.name}.tmp"
             try:
                 shutil.move(str(built_setup), str(tmp_target))
                 os.replace(tmp_target, final_setup)
@@ -210,10 +362,12 @@ def build_windows(*, portable_zip: bool = False, installer: bool = True) -> list
 
             if not final_setup.is_file() or final_setup.stat().st_size <= 0:
                 raise RuntimeError(f"Failed to verify moved installer at {final_setup}.")
+            print(f"Verified installer: {final_setup} ({final_setup.stat().st_size:,} bytes)")
             outputs.append(final_setup)
 
     if final_setup is not None:
-        _cleanup_windows_dir(final_setup)
+        print("Step 4/4: Cleaning up downloaded repository folder...")
+        _cleanup_repository_dir(final_setup)
 
     return outputs
 
