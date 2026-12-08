@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AegisVault Password Manager
+Comment=Offline encrypted password manager powered by Argon2id and SQLCipher
+Exec=PasswordManager
+Icon=aegisvault
+Categories=Utility;Security;
+Terminal=false

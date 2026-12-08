@@ -1,0 +1,123 @@
+"""Tests for encrypted database CRUD, search, filtering, SQLi resistance, and transactions."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from src.core.authentication import VaultAuthManager
+from src.core.exceptions import RecordNotFoundError, ValidationError
+from src.core.password_manager import PasswordManagerService
+
+
+def test_account_crud_search_and_category_filtering(
+    unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
+) -> None:
+    _, svc = unlocked_vault
+    cats = {c.name: c.id for c in svc.list_categories()}
+    work_cat = cats["Work"]
+    dev_cat = cats["Developer"]
+
+    a1 = svc.add_account(
+        title="GitHub",
+        website_name="GitHub",
+        website_url="https://github.com",
+        username="dev@example.com",
+        password="Gh!Password123",
+        notes="2FA enabled",
+        category_id=dev_cat,
+        is_favorite=True,
+    )
+    a2 = svc.add_account(
+        title="Work Jira",
+        website_name="Atlassian",
+        website_url="https://jira.company.internal",
+        username="alice.work",
+        password="Jira!Password123",
+        category_id=work_cat,
+    )
+
+    assert len(svc.list_accounts()) == 2
+    assert len(svc.list_accounts(favorites_only=True)) == 1
+    assert len(svc.list_accounts(category_id=work_cat)) == 1
+    assert svc.list_accounts(query="github")[0].id == a1.id
+    assert svc.list_accounts(query="2FA enabled")[0].id == a1.id
+
+    updated = svc.update_account(
+        a2.id,
+        title="Work Jira Prod",
+        website_name="Atlassian",
+        website_url="https://jira.company.internal",
+        username="alice.updated",
+        password="NewJira!Password456",
+        notes="Updated note",
+        category_id=work_cat,
+        is_favorite=True,
+    )
+    assert updated.title == "Work Jira Prod"
+    assert updated.password == "NewJira!Password456"
+    assert updated.is_favorite is True
+
+    svc.delete_account(a1.id)
+    with pytest.raises(RecordNotFoundError):
+        svc.get_account(a1.id)
+
+
+def test_sql_injection_payload_stored_safely_via_parameterized_queries(
+    unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
+) -> None:
+    _, svc = unlocked_vault
+    sqli = "x'); DROP TABLE accounts; --"
+    acc = svc.add_account(
+        title=sqli,
+        website_name=sqli,
+        username=sqli,
+        password="Safe!Password99",
+        notes=sqli,
+    )
+    assert svc.get_account(acc.id).title == sqli
+    assert len(svc.list_accounts(query=sqli)) == 1
+
+
+def test_transaction_rollback_on_failure(
+    unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
+) -> None:
+    auth, svc = unlocked_vault
+    db = auth.get_database()
+    before_count = db.count_accounts()
+
+    with pytest.raises(RuntimeError):
+        with db.transaction() as cur:
+            cur.execute(
+                """
+                INSERT INTO accounts (title, username, password, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                ("Temp", "user", "pwd", "2026-01-01", "2026-01-01"),
+            )
+            raise RuntimeError("Simulated mid-transaction failure")
+
+    assert db.count_accounts() == before_count
+    assert svc.list_accounts(query="Temp") == []
+
+
+def test_validation_rejects_empty_required_fields(
+    unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
+) -> None:
+    _, svc = unlocked_vault
+    with pytest.raises(ValidationError):
+        svc.add_account(title="", username="user", password="Password!123")
+    with pytest.raises(ValidationError):
+        svc.add_account(title="Site", username="  ", password="Password!123")
+    with pytest.raises(ValidationError):
+        svc.add_account(title="Site", username="user", password="")
+
+
+def test_permission_error_handling_on_unwritable_directory(tmp_path: Path) -> None:
+    # Passing a regular file path where a directory is expected triggers OSError cleanly
+    blocker_file = tmp_path / "not_a_dir"
+    blocker_file.write_text("file", encoding="utf-8")
+    mgr = VaultAuthManager(blocker_file / "nested_vault")
+    with pytest.raises(OSError):
+        mgr.create_vault("Str0ng!Vault#Pass2026", "Str0ng!Vault#Pass2026")

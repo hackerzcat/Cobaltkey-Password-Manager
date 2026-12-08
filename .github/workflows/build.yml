@@ -1,0 +1,115 @@
+name: Cross-Platform Standalone Builds
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows Standalone EXE & Portable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Run tests before packaging
+        run: pytest -q
+      - name: Build one-file PasswordManager.exe
+        shell: pwsh
+        run: |
+          $env:AEGISVAULT_BUILD_MODE = "onefile"
+          pyinstaller --noconfirm --clean installer/windows/PasswordManager.spec
+      - name: Build portable directory & archive
+        shell: pwsh
+        run: |
+          $env:AEGISVAULT_BUILD_MODE = "onedir"
+          pyinstaller --noconfirm --clean installer/windows/PasswordManager.spec
+          Compress-Archive -Path dist/PasswordManager-Portable/* -DestinationPath dist/AegisVault-1.0.0-win64-portable.zip -Force
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AegisVault-Windows
+          path: |
+            dist/PasswordManager.exe
+            dist/AegisVault-1.0.0-win64-portable.zip
+
+  build-macos:
+    name: Build macOS App Bundle & DMG
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Run tests before packaging
+        run: pytest -q
+      - name: Build macOS .app & .dmg
+        run: |
+          chmod +x installer/macos/build_dmg.sh
+          ./installer/macos/build_dmg.sh
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AegisVault-macOS
+          path: |
+            dist/AegisVault-1.0.0-macOS.dmg
+
+  build-linux:
+    name: Build Linux Standalone Tarball & DEB
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Qt/X11 & packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 xvfb dpkg-dev
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Run tests before packaging
+        run: xvfb-run -a pytest -q
+      - name: Build Linux standalone & .deb
+        run: |
+          chmod +x installer/linux/build_linux.sh
+          ./installer/linux/build_linux.sh
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AegisVault-Linux
+          path: |
+            dist/AegisVault-1.0.0-linux-x86_64.tar.gz
+            dist/aegisvault_1.0.0_amd64.deb
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/AegisVault-Windows/*
+            artifacts/AegisVault-macOS/*
+            artifacts/AegisVault-Linux/*
