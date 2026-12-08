@@ -33,8 +33,6 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 
 ## Installation
 
----
-
 ### Windows Installation
 
 #### Prerequisites
