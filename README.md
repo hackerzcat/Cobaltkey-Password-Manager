@@ -33,17 +33,6 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 
 ## Installation
 
-CobaltKey is distributed as source code and built locally into a native installer or app bundle for your operating system.
-
-> **Important:** Download or clone the **entire repository** rather than a single `installer/` subfolder. The platform build scripts bundle application source files (`src/`), icons (`assets/`), and `LICENSE` from the repository root.
-
-Quick links to the repository and platform build folders on GitHub:
-- **Repository:** https://github.com/hackerzcat/Secure-Password-Manager
-- **Direct ZIP Download:** https://github.com/hackerzcat/Secure-Password-Manager/archive/refs/heads/main.zip
-- **Windows Build Folder:** [`installer/windows/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/windows)
-- **macOS Build Folder:** [`installer/macos/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/macos)
-- **Linux Build Folder:** [`installer/linux/`](https://github.com/hackerzcat/Secure-Password-Manager/tree/main/installer/linux)
-
 ---
 
 ### Windows Installation
