@@ -1,4 +1,4 @@
-# AegisVault Password Manager
+# AegisVault: Password Manager
 
 A secure, 100% offline, cross-platform desktop password manager built with **Argon2id**, **SQLCipher (AES-256)**, and **PySide6**.
 
