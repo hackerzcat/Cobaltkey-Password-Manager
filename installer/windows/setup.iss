@@ -1,41 +1,52 @@
-; Inno Setup script for AegisVault Password Manager (Windows Installer)
-; Compile with Inno Setup 6: iscc installer\windows\setup.iss
+; Inno Setup script for CobaltKey (Windows Installer)
+; Typically invoked by installer/build_release.py with /DSTAGING_DIR=... /DOUTPUT_DIR=...
 
-#define MyAppName "AegisVault Password Manager"
+#define MyAppName "CobaltKey"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher "AegisVault"
-#define MyAppExeName "PasswordManager.exe"
+#define MyAppPublisher "CobaltKey"
+#define MyAppExeName "CobaltKey.exe"
+#ifndef STAGING_DIR
+  #define STAGING_DIR "..\..\.packaging_tmp\dist\CobaltKey"
+#endif
+#ifndef OUTPUT_DIR
+  #define OUTPUT_DIR "..\..\releases\windows"
+#endif
 
 [Setup]
-AppId={{8E2D7A4C-5B6E-4A9F-B2A1-4E5F8B2C9D10}
+AppId={{7C4B91E2-8F14-4C9A-B7D3-9A2E5C1084F1}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\AegisVault
+DefaultDirName={autopf}\CobaltKey
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 LicenseFile=..\..\LICENSE
-OutputDir=..\..\dist\installer
-OutputBaseFilename=AegisVault-Setup-{#MyAppVersion}-win64
-SetupIconFile=..\..\assets\icons\aegisvault.ico
-Compression=lzma2
+OutputDir={#OUTPUT_DIR}
+OutputBaseFilename=CobaltKey-Setup-{#MyAppVersion}-win64
+SetupIconFile=..\..\assets\icons\cobaltkey.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayName={#MyAppName}
+Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\..\dist\PasswordManager-Portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#STAGING_DIR}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

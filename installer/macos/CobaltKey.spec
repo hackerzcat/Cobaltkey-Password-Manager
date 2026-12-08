@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for macOS PasswordManager.app bundle."""
+"""PyInstaller spec for macOS CobaltKey.app bundle."""
 
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
@@ -28,7 +28,13 @@ excludes = [
     "PySide6.QtWebEngineWidgets",
     "PySide6.QtPdf",
     "PySide6.QtPdfWidgets",
+    "PySide6.Qt3DCore",
+    "PySide6.QtQuick",
+    "PySide6.QtQml",
     "tkinter",
+    "pytest",
+    "pytestqt",
+    "PyInstaller",
 ]
 
 a = Analysis(
@@ -48,7 +54,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="PasswordManager",
+    name="CobaltKey",
     debug=False,
     strip=False,
     upx=False,
@@ -61,17 +67,17 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name="PasswordManager",
+    name="CobaltKey",
 )
 
 app = BUNDLE(
     coll,
-    name="PasswordManager.app",
-    icon=str(ROOT / "assets" / "icons" / "aegisvault.png"),
-    bundle_identifier="org.aegisvault.passwordmanager",
+    name="CobaltKey.app",
+    icon=str(ROOT / "assets" / "icons" / "cobaltkey.png"),
+    bundle_identifier="org.cobaltkey.desktop",
     info_plist={
-        "CFBundleName": "AegisVault Password Manager",
-        "CFBundleDisplayName": "AegisVault Password Manager",
+        "CFBundleName": "CobaltKey",
+        "CFBundleDisplayName": "CobaltKey",
         "CFBundleShortVersionString": "1.0.0",
         "CFBundleVersion": "1.0.0",
         "NSHighResolutionCapable": True,

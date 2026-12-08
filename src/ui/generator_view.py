@@ -36,7 +36,7 @@ class GeneratorView(QWidget):
 
         title = QLabel("Password Generator")
         title.setObjectName("PageTitle")
-        sub = QLabel("Generated locally using Python's cryptographically secure `secrets` module.")
+        sub = QLabel("Create unique, unpredictable passwords right on your device.")
         sub.setObjectName("PageSubtitle")
         root.addWidget(title)
         root.addWidget(sub)
@@ -47,9 +47,9 @@ class GeneratorView(QWidget):
         self._output = QLineEdit()
         self._output.setReadOnly(True)
         self._output.setStyleSheet("font-family: Consolas, monospace; font-size: 16px; font-weight: 600;")
-        btn_regen = QPushButton("Regenerate")
+        btn_regen = QPushButton("New Password")
         btn_regen.clicked.connect(self.regenerate)
-        btn_copy = QPushButton("Copy Password")
+        btn_copy = QPushButton("Copy")
         btn_copy.setObjectName("PrimaryButton")
         btn_copy.clicked.connect(self._copy_generated)
         output_row.addWidget(self._output, 1)
@@ -59,7 +59,7 @@ class GeneratorView(QWidget):
         self._strength = PasswordStrengthMeter(min_length=8)
 
         len_row = QHBoxLayout()
-        len_lbl = QLabel("Password Length")
+        len_lbl = QLabel("Length")
         self._slider = QSlider(Qt.Orientation.Horizontal)
         self._slider.setRange(8, 64)
         self._slider.setValue(20)
@@ -73,15 +73,15 @@ class GeneratorView(QWidget):
         len_row.addWidget(self._slider, 1)
         len_row.addWidget(self._spin)
 
-        self._chk_upper = QCheckBox("Uppercase Letters (A-Z)")
+        self._chk_upper = QCheckBox("Uppercase letters (A–Z)")
         self._chk_upper.setChecked(True)
-        self._chk_lower = QCheckBox("Lowercase Letters (a-z)")
+        self._chk_lower = QCheckBox("Lowercase letters (a–z)")
         self._chk_lower.setChecked(True)
-        self._chk_digits = QCheckBox("Numbers (0-9)")
+        self._chk_digits = QCheckBox("Numbers (0–9)")
         self._chk_digits.setChecked(True)
-        self._chk_special = QCheckBox("Special Characters (!@#$%^&*...)")
+        self._chk_special = QCheckBox("Symbols (!@#$%^&*...)")
         self._chk_special.setChecked(True)
-        self._chk_ambiguous = QCheckBox("Exclude Ambiguous Characters (0, O, o, 1, l, I, |)")
+        self._chk_ambiguous = QCheckBox("Avoid look-alike characters (0, O, 1, l, I)")
         self._chk_ambiguous.setChecked(False)
 
         for chk in (
@@ -138,5 +138,5 @@ class GeneratorView(QWidget):
             return
         self._clipboard.copy(pwd, is_secret=True)
         self.status_message.emit(
-            f"Generated password copied — auto-clears in {self._clipboard.default_clear_seconds}s."
+            f"Password copied — clears automatically in {self._clipboard.default_clear_seconds}s."
         )

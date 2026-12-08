@@ -1,4 +1,4 @@
-"""Security utilities: password policy, strength analysis, permissions, buffer clearing."""
+"""Security utilities: password policy, input validation, strength analysis, permissions, deletion."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import math
 import os
 import platform
 import re
+import shutil
 import stat
 import subprocess
 from dataclasses import dataclass
@@ -35,6 +36,9 @@ COMMON_WEAK_PASSWORDS = frozenset(
 )
 
 MASTER_PASSWORD_MIN_LENGTH = 10
+ACCOUNT_PASSWORD_MIN_LENGTH = 8
+
+_EMAIL_REGEX = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,30 @@ class PasswordStrengthReport:
     label: str  # Very Weak, Weak, Fair, Strong, Very Strong
     entropy_bits: float
     checks: PasswordRuleCheck
+
+
+def validate_full_name(full_name: str) -> tuple[bool, str, str]:
+    """Validate and normalize a user's full name."""
+    cleaned = " ".join(full_name.strip().split())
+    if not cleaned:
+        return False, "", "Please enter your full name."
+    if len(cleaned) < 2:
+        return False, "", "Full name must be at least 2 characters long."
+    if len(cleaned) > 100:
+        return False, "", "Full name must be 100 characters or fewer."
+    if any(ord(ch) < 32 for ch in cleaned):
+        return False, "", "Full name contains unsupported control characters."
+    return True, cleaned, ""
+
+
+def validate_email_address(email: str) -> tuple[bool, str, str]:
+    """Validate and normalize an email address to lowercase."""
+    cleaned = email.strip().lower()
+    if not cleaned:
+        return False, "", "Please enter your email address."
+    if len(cleaned) > 254 or not _EMAIL_REGEX.match(cleaned):
+        return False, "", "Please enter a valid email address (for example, alex@example.com)."
+    return True, cleaned, ""
 
 
 def check_password_rules(
@@ -113,7 +141,6 @@ def analyze_password_strength(
     if not checks.not_common:
         entropy_bits = min(entropy_bits, 20.0)
 
-    # Penalize simple repeats like "aaaa" or sequential patterns
     unique_ratio = len(set(password)) / len(password)
     effective_entropy = entropy_bits * (0.5 + 0.5 * unique_ratio)
 
@@ -140,27 +167,42 @@ def analyze_password_strength(
     )
 
 
-def validate_master_password(password: str) -> tuple[bool, list[str]]:
-    """Validate master password strength and return (ok, list_of_error_messages)."""
+def _validate_password_with_min_length(
+    password: str, min_length: int, subject: str
+) -> tuple[bool, list[str]]:
     if not password:
-        return False, ["Master password cannot be empty."]
+        return False, [f"{subject} cannot be empty."]
 
-    checks = check_password_rules(password, min_length=MASTER_PASSWORD_MIN_LENGTH)
+    checks = check_password_rules(password, min_length=min_length)
     errors: list[str] = []
     if not checks.min_length:
-        errors.append(f"Must be at least {MASTER_PASSWORD_MIN_LENGTH} characters long.")
+        errors.append(f"Use at least {min_length} characters.")
     if not checks.has_upper:
-        errors.append("Must include at least one uppercase letter.")
+        errors.append("Include at least one uppercase letter (A-Z).")
     if not checks.has_lower:
-        errors.append("Must include at least one lowercase letter.")
+        errors.append("Include at least one lowercase letter (a-z).")
     if not checks.has_digit:
-        errors.append("Must include at least one digit.")
+        errors.append("Include at least one number (0-9).")
     if not checks.has_special:
-        errors.append("Must include at least one special character.")
+        errors.append("Include at least one special character (e.g., !@#$%).")
     if not checks.not_common:
-        errors.append("Must not be a common or overly repetitive password.")
+        errors.append("Avoid common words or overly repetitive characters.")
 
     return len(errors) == 0, errors
+
+
+def validate_master_password(password: str) -> tuple[bool, list[str]]:
+    """Validate master password strength and return (ok, list_of_error_messages)."""
+    return _validate_password_with_min_length(
+        password, MASTER_PASSWORD_MIN_LENGTH, "Master password"
+    )
+
+
+def validate_account_password(password: str) -> tuple[bool, list[str]]:
+    """Validate account password strength and return (ok, list_of_error_messages)."""
+    return _validate_password_with_min_length(
+        password, ACCOUNT_PASSWORD_MIN_LENGTH, "Account password"
+    )
 
 
 def zero_bytearray(buffer: bytearray | None) -> None:
@@ -174,6 +216,43 @@ def zero_bytearray(buffer: bytearray | None) -> None:
         return
     for idx in range(len(buffer)):
         buffer[idx] = 0
+
+
+def secure_delete_file(path: Path) -> None:
+    """Best-effort zero-overwrite before removing a local sensitive file."""
+    if not path.exists() or not path.is_file():
+        return
+    try:
+        size = path.stat().st_size
+        if size > 0:
+            with path.open("r+b") as handle:
+                remaining = size
+                zeros = b"\x00" * min(65536, size)
+                while remaining > 0:
+                    chunk = zeros if remaining >= len(zeros) else b"\x00" * remaining
+                    handle.write(chunk)
+                    remaining -= len(chunk)
+                handle.flush()
+                os.fsync(handle.fileno())
+    except OSError as exc:
+        logger.warning("Best-effort overwrite failed for %s: %s", path.name, exc)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def secure_delete_directory(directory: Path) -> None:
+    """Best-effort overwrite and removal of an entire local vault directory."""
+    if not directory.exists():
+        return
+    for item in sorted(directory.rglob("*"), reverse=True):
+        if item.is_file():
+            secure_delete_file(item)
+        elif item.is_dir():
+            try:
+                item.rmdir()
+            except OSError:
+                pass
+    shutil.rmtree(directory, ignore_errors=True)
 
 
 def restrict_path_permissions(path: Path, is_dir: bool = False) -> bool:
@@ -194,7 +273,7 @@ def restrict_path_permissions(path: Path, is_dir: bool = False) -> bool:
             logger.warning("Failed to set POSIX permissions on %s: %s", path.name, exc)
             return False
 
-    # Windows: restrict ACL to current user and SYSTEM via icacls.
+    # Windows: restrict ACL to current user via icacls.
     user = os.environ.get("USERNAME")
     domain = os.environ.get("USERDOMAIN")
     principal = f"{domain}\\{user}" if domain and user else user

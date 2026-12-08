@@ -4,35 +4,59 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
-pyinstaller --noconfirm --clean installer/linux/PasswordManager.spec
+RELEASE_DIR="$ROOT_DIR/releases/linux"
+mkdir -p "$RELEASE_DIR"
+
+STAGE_DIR="$(mktemp -d)"
+trap 'rm -rf "$STAGE_DIR"' EXIT
+
+pyinstaller --noconfirm --clean \
+  --workpath "$STAGE_DIR/work" \
+  --distpath "$STAGE_DIR/dist" \
+  installer/linux/CobaltKey.spec
 
 # Standalone tar.gz archive
-tar -C dist -czf "dist/AegisVault-1.0.0-linux-x86_64.tar.gz" PasswordManager-Linux
+tar -C "$STAGE_DIR/dist" -czf "$RELEASE_DIR/CobaltKey-1.0.0-linux-x86_64.tar.gz" CobaltKey-Linux
 
 # Build .deb package
-DEB_ROOT="dist/deb_pkg"
-rm -rf "$DEB_ROOT"
+DEB_ROOT="$STAGE_DIR/deb_pkg"
 mkdir -p "$DEB_ROOT/DEBIAN" \
-         "$DEB_ROOT/opt/aegisvault" \
+         "$DEB_ROOT/opt/cobaltkey" \
          "$DEB_ROOT/usr/bin" \
          "$DEB_ROOT/usr/share/applications" \
          "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps"
 
-cp -a dist/PasswordManager-Linux/. "$DEB_ROOT/opt/aegisvault/"
-ln -s /opt/aegisvault/PasswordManager "$DEB_ROOT/usr/bin/aegisvault"
-cp installer/linux/aegisvault.desktop "$DEB_ROOT/usr/share/applications/aegisvault.desktop"
-cp assets/icons/aegisvault.png "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/aegisvault.png"
+cp -a "$STAGE_DIR/dist/CobaltKey-Linux/." "$DEB_ROOT/opt/cobaltkey/"
+ln -s /opt/cobaltkey/CobaltKey "$DEB_ROOT/usr/bin/cobaltkey"
+cp installer/linux/cobaltkey.desktop "$DEB_ROOT/usr/share/applications/cobaltkey.desktop"
+cp assets/icons/cobaltkey.png "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/cobaltkey.png"
 
 cat > "$DEB_ROOT/DEBIAN/control" <<EOF
-Package: aegisvault
+Package: cobaltkey
 Version: 1.0.0
 Section: utils
 Priority: optional
 Architecture: amd64
-Maintainer: AegisVault Contributors
-Description: Secure offline desktop password manager using Argon2id and SQLCipher.
+Maintainer: CobaltKey Contributors
+Description: Private offline desktop password manager powered by Argon2id and SQLCipher.
 EOF
 
-dpkg-deb --build "$DEB_ROOT" "dist/aegisvault_1.0.0_amd64.deb"
-rm -rf "$DEB_ROOT"
-echo "Linux standalone tarball and .deb created in dist/"
+dpkg-deb --build "$DEB_ROOT" "$RELEASE_DIR/cobaltkey_1.0.0_amd64.deb"
+
+# Build AppImage if appimagetool is available
+if command -v appimagetool >/dev/null 2>&1; then
+  APPDIR="$STAGE_DIR/CobaltKey.AppDir"
+  mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+  cp -a "$STAGE_DIR/dist/CobaltKey-Linux/." "$APPDIR/usr/bin/"
+  cp installer/linux/cobaltkey.desktop "$APPDIR/cobaltkey.desktop"
+  cp assets/icons/cobaltkey.png "$APPDIR/cobaltkey.png"
+  cat > "$APPDIR/AppRun" <<'APPRUN'
+#!/usr/bin/env sh
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/CobaltKey" "$@"
+APPRUN
+  chmod +x "$APPDIR/AppRun"
+  ARCH=x86_64 appimagetool "$APPDIR" "$RELEASE_DIR/CobaltKey-1.0.0-x86_64.AppImage"
+fi
+
+echo "Linux release artifacts created in $RELEASE_DIR/"

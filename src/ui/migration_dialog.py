@@ -25,7 +25,7 @@ from src.utils.paths import get_default_backup_dir, get_legacy_db_path
 
 
 class MigrationDialog(QDialog):
-    """Requests explicit user consent and legacy master password before migrating."""
+    """Requests explicit user consent and legacy master password before importing."""
 
     def __init__(
         self,
@@ -38,18 +38,17 @@ class MigrationDialog(QDialog):
         self._data_dir = data_dir
         self.migrated_any = False
 
-        self.setWindowTitle("Migrate Legacy Database (passwords.db)")
+        self.setWindowTitle("Import Legacy Database (passwords.db)")
         self.setMinimumWidth(480)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
 
         info = QLabel(
-            "Migrate accounts from an older PasswordManagerApp `passwords.db` file into "
-            "your new AES-256 SQLCipher vault.\n\n"
-            "• The original `passwords.db` file will NOT be modified or deleted.\n"
-            "• No plaintext intermediate files will be created.\n"
-            "• A safety backup copy of `passwords.db` is saved before reading."
+            "Import saved logins from an older `passwords.db` file into your CobaltKey vault.\n\n"
+            "• Your original `passwords.db` file will not be modified or deleted.\n"
+            "• No unencrypted temporary files will be written to disk.\n"
+            "• A safety copy of `passwords.db` is created before reading."
         )
         info.setWordWrap(True)
 
@@ -63,16 +62,16 @@ class MigrationDialog(QDialog):
         self._status_lbl = QLabel("")
         self._status_lbl.setObjectName("MutedText")
 
-        self._pwd_input = SecretLineEdit("Enter legacy master password")
+        self._pwd_input = SecretLineEdit("Enter legacy database password")
         self._consent_chk = QCheckBox(
-            "I authorize reading the legacy database locally and importing its accounts."
+            "I authorize reading this local file and importing its logins into my CobaltKey vault."
         )
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
         btn_cancel = QPushButton("Close")
         btn_cancel.clicked.connect(self.reject)
-        self._btn_migrate = QPushButton("Migrate Accounts")
+        self._btn_migrate = QPushButton("Import Logins")
         self._btn_migrate.setObjectName("PrimaryButton")
         self._btn_migrate.clicked.connect(self._run_migration)
         btn_row.addWidget(btn_cancel)
@@ -82,7 +81,7 @@ class MigrationDialog(QDialog):
         layout.addWidget(QLabel("Legacy Database File"))
         layout.addLayout(path_row)
         layout.addWidget(self._status_lbl)
-        layout.addWidget(QLabel("Legacy Master Password"))
+        layout.addWidget(QLabel("Legacy Password"))
         layout.addWidget(self._pwd_input)
         layout.addWidget(self._consent_chk)
         layout.addLayout(btn_row)
@@ -102,11 +101,13 @@ class MigrationDialog(QDialog):
         if info is None:
             self._status_lbl.setText("No compatible legacy database found at this path.")
         else:
-            self._status_lbl.setText(f"Detected legacy database with {info.record_count} stored accounts.")
+            self._status_lbl.setText(f"Found legacy database with {info.record_count} saved logins.")
 
     def _run_migration(self) -> None:
         if not self._consent_chk.isChecked():
-            QMessageBox.warning(self, "Authorization Required", "Please check the authorization box first.")
+            QMessageBox.warning(
+                self, "Confirmation Required", "Please check the authorization box before importing."
+            )
             return
         try:
             report = migrate_legacy_database(
@@ -119,15 +120,15 @@ class MigrationDialog(QDialog):
             self._pwd_input.clear()
             self.migrated_any = report.migrated_count > 0
             msg = (
-                f"Total records found: {report.total_found}\n"
-                f"Migrated: {report.migrated_count}\n"
-                f"Skipped (duplicates): {report.skipped_count}\n"
+                f"Total found: {report.total_found}\n"
+                f"Imported: {report.migrated_count}\n"
+                f"Skipped (already in vault): {report.skipped_count}\n"
                 f"Failed: {report.failed_count}"
             )
             if report.safety_backup_path:
                 msg += f"\nSafety copy: {report.safety_backup_path}"
-            QMessageBox.information(self, "Migration Report", msg)
+            QMessageBox.information(self, "Import Complete", msg)
             if report.success:
                 self.accept()
         except VaultError as exc:
-            QMessageBox.critical(self, "Migration Failed", str(exc))
+            QMessageBox.critical(self, "Import Failed", str(exc))

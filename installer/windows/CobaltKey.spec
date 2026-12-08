@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Windows standalone PasswordManager.exe (one-file) & portable (one-dir).
+"""PyInstaller spec for Windows standalone CobaltKey.exe (onedir for installer or onefile).
 
-Set AEGISVAULT_BUILD_MODE=onedir for portable folder output, default is onefile.
+Set COBALTKEY_BUILD_MODE=onefile for single-file portable EXE; default is onedir.
 """
 
 import os
@@ -9,7 +9,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
 
 ROOT = Path(SPECPATH).resolve().parents[1]
-BUILD_MODE = os.environ.get("AEGISVAULT_BUILD_MODE", "onefile").lower()
+BUILD_MODE = os.environ.get("COBALTKEY_BUILD_MODE", "onedir").lower()
 
 datas = []
 binaries = []
@@ -36,7 +36,13 @@ excludes = [
     "PySide6.Qt3DCore",
     "PySide6.QtQuick",
     "PySide6.QtQml",
+    "PySide6.QtMultimedia",
+    "PySide6.QtCharts",
     "tkinter",
+    "pytest",
+    "pytestqt",
+    "PIL",
+    "PyInstaller",
 ]
 
 a = Analysis(
@@ -60,13 +66,13 @@ if BUILD_MODE == "onedir":
         a.scripts,
         [],
         exclude_binaries=True,
-        name="PasswordManager",
+        name="CobaltKey",
         debug=False,
         bootloader_ignore_signals=False,
         strip=False,
         upx=False,
         console=False,
-        icon=str(ROOT / "assets" / "icons" / "aegisvault.ico"),
+        icon=str(ROOT / "assets" / "icons" / "cobaltkey.ico"),
         version=str(ROOT / "installer" / "windows" / "version_info.txt"),
     )
     coll = COLLECT(
@@ -75,7 +81,7 @@ if BUILD_MODE == "onedir":
         a.datas,
         strip=False,
         upx=False,
-        name="PasswordManager-Portable",
+        name="CobaltKey",
     )
 else:
     exe = EXE(
@@ -84,12 +90,12 @@ else:
         a.binaries,
         a.datas,
         [],
-        name="PasswordManager",
+        name="CobaltKey",
         debug=False,
         bootloader_ignore_signals=False,
         strip=False,
         upx=False,
         console=False,
-        icon=str(ROOT / "assets" / "icons" / "aegisvault.ico"),
+        icon=str(ROOT / "assets" / "icons" / "cobaltkey.ico"),
         version=str(ROOT / "installer" / "windows" / "version_info.txt"),
     )

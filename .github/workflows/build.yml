@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Windows Standalone EXE & Portable
+    name: Build Windows Installer & Portable ZIP
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,24 +24,15 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Run tests before packaging
         run: pytest -q
-      - name: Build one-file PasswordManager.exe
-        shell: pwsh
-        run: |
-          $env:AEGISVAULT_BUILD_MODE = "onefile"
-          pyinstaller --noconfirm --clean installer/windows/PasswordManager.spec
-      - name: Build portable directory & archive
-        shell: pwsh
-        run: |
-          $env:AEGISVAULT_BUILD_MODE = "onedir"
-          pyinstaller --noconfirm --clean installer/windows/PasswordManager.spec
-          Compress-Archive -Path dist/PasswordManager-Portable/* -DestinationPath dist/AegisVault-1.0.0-win64-portable.zip -Force
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+      - name: Build CobaltKey Windows Installer & Portable
+        run: python installer/build_release.py
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AegisVault-Windows
-          path: |
-            dist/PasswordManager.exe
-            dist/AegisVault-1.0.0-win64-portable.zip
+          name: CobaltKey-Windows
+          path: releases/windows/*
 
   build-macos:
     name: Build macOS App Bundle & DMG
@@ -64,9 +55,8 @@ jobs:
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AegisVault-macOS
-          path: |
-            dist/AegisVault-1.0.0-macOS.dmg
+          name: CobaltKey-macOS
+          path: releases/macos/*
 
   build-linux:
     name: Build Linux Standalone Tarball & DEB
@@ -91,10 +81,8 @@ jobs:
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AegisVault-Linux
-          path: |
-            dist/AegisVault-1.0.0-linux-x86_64.tar.gz
-            dist/aegisvault_1.0.0_amd64.deb
+          name: CobaltKey-Linux
+          path: releases/linux/*
 
   release:
     name: Publish GitHub Release
@@ -110,6 +98,6 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            artifacts/AegisVault-Windows/*
-            artifacts/AegisVault-macOS/*
-            artifacts/AegisVault-Linux/*
+            artifacts/CobaltKey-Windows/*
+            artifacts/CobaltKey-macOS/*
+            artifacts/CobaltKey-Linux/*

@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,9 +42,10 @@ from src.utils.security import (
     zero_bytearray,
 )
 
-logger = logging.getLogger("aegisvault.auth")
+logger = logging.getLogger("cobaltkey.auth")
 
 METADATA_VERSION = 1
+MAX_COOLDOWN_SECONDS = 120
 
 
 @dataclass(frozen=True)
@@ -56,9 +58,11 @@ class VaultMetadata:
     kdf_salt: bytes
     verifier: str
     created_at: str
+    failed_attempts: int = 0
+    cooldown_until_epoch: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "version": self.version,
             "vault_id": self.vault_id,
             "kdf": self.kdf_params.to_dict(),
@@ -66,6 +70,22 @@ class VaultMetadata:
             "verifier": self.verifier,
             "created_at": self.created_at,
         }
+        if self.failed_attempts > 0 or self.cooldown_until_epoch > 0.0:
+            payload["failed_attempts"] = self.failed_attempts
+            payload["cooldown_until_epoch"] = self.cooldown_until_epoch
+        return payload
+
+    def with_lockout(self, failed_attempts: int, cooldown_until_epoch: float) -> VaultMetadata:
+        return VaultMetadata(
+            version=self.version,
+            vault_id=self.vault_id,
+            kdf_params=self.kdf_params,
+            kdf_salt=self.kdf_salt,
+            verifier=self.verifier,
+            created_at=self.created_at,
+            failed_attempts=failed_attempts,
+            cooldown_until_epoch=cooldown_until_epoch,
+        )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> VaultMetadata:
@@ -78,6 +98,8 @@ class VaultMetadata:
             kdf_salt = decode_salt(str(data["kdf_salt"]))
             verifier = str(data["verifier"])
             created_at = str(data.get("created_at", ""))
+            failed_attempts = max(0, int(data.get("failed_attempts", 0)))
+            cooldown_until_epoch = max(0.0, float(data.get("cooldown_until_epoch", 0.0)))
         except VaultCorruptedError:
             raise
         except (KeyError, TypeError, ValueError) as exc:
@@ -97,6 +119,8 @@ class VaultMetadata:
             kdf_salt=kdf_salt,
             verifier=verifier,
             created_at=created_at,
+            failed_attempts=failed_attempts,
+            cooldown_until_epoch=cooldown_until_epoch,
         )
 
 
@@ -138,11 +162,13 @@ class VaultAuthManager:
         self,
         data_dir: Path,
         kdf_params: Argon2Params | None = None,
+        password_distinct_validator: Callable[[str], None] | None = None,
     ) -> None:
         self.data_dir = data_dir
         self.db_path = get_vault_db_path(data_dir)
         self.meta_path = get_vault_meta_path(data_dir)
         self.kdf_params = kdf_params or Argon2Params()
+        self._password_distinct_validator = password_distinct_validator
 
         self._db: VaultDatabase | None = None
         self._metadata: VaultMetadata | None = None
@@ -178,7 +204,7 @@ class VaultAuthManager:
     def get_database(self) -> VaultDatabase:
         """Return the open database or raise VaultLockedError."""
         if not self.is_unlocked or self._db is None:
-            raise VaultLockedError("Vault is locked. Please unlock with your master password.")
+            raise VaultLockedError("Your vault is locked. Enter your Master Password to continue.")
         self.touch_activity()
         return self._db
 
@@ -212,15 +238,16 @@ class VaultAuthManager:
     ) -> VaultDatabase:
         """Initialize a brand-new encrypted SQLCipher vault with Argon2id protection."""
         if self.vault_exists() and not overwrite:
-            raise VaultAlreadyExistsError(
-                "A vault already exists in this location."
-            )
+            raise VaultAlreadyExistsError("A vault already exists for this account.")
         if master_password != confirm_password:
-            raise ValidationError("Master password and confirmation do not match.")
+            raise ValidationError("Your Master Password entries don't match. Please re-enter them.")
 
         ok, errors = validate_master_password(master_password)
         if not ok:
             raise WeakPasswordError(" ".join(errors))
+
+        if self._password_distinct_validator is not None:
+            self._password_distinct_validator(master_password)
 
         ensure_secure_directory(self.data_dir)
         if overwrite:
@@ -244,7 +271,7 @@ class VaultAuthManager:
         try:
             db.open(raw_key, create_if_missing=True)
             db.ensure_schema_valid()
-            db.record_audit_event("VAULT_CREATED", "Encrypted SQLCipher vault initialized.")
+            db.record_audit_event("VAULT_CREATED", "Encrypted vault created.")
             write_metadata_atomic(self.meta_path, metadata)
         except Exception:
             db.close()
@@ -265,27 +292,39 @@ class VaultAuthManager:
 
     def unlock_vault(self, master_password: str) -> VaultDatabase:
         """Verify master password via Argon2id and unlock the SQLCipher database."""
-        now = time.monotonic()
-        if now < self._cooldown_until:
-            wait_sec = int(self._cooldown_until - now) + 1
+        now_mono = time.monotonic()
+        if now_mono < self._cooldown_until:
+            wait_sec = int(self._cooldown_until - now_mono) + 1
             raise AuthenticationError(
-                f"Too many failed attempts. Please wait {wait_sec}s before trying again."
+                f"Too many incorrect attempts. Please wait {wait_sec}s before trying again."
             )
 
         if not self.vault_exists():
-            raise VaultNotInitializedError("No vault exists yet. Please create a master password.")
+            raise VaultNotInitializedError("No vault found yet. Set up your Master Password first.")
         if not self.db_path.exists():
-            raise VaultCorruptedError("Vault database file is missing.")
+            raise VaultCorruptedError(
+                "Your encrypted vault database file is missing. You can restore it from a backup."
+            )
         if not self.meta_path.exists():
-            raise VaultCorruptedError("Vault metadata file is missing.")
+            raise VaultCorruptedError(
+                "Your vault metadata file is missing. You can restore your vault from a backup."
+            )
         if not master_password:
-            raise AuthenticationError("Master password cannot be empty.")
+            raise AuthenticationError("Please enter your Master Password.")
 
         metadata = load_metadata(self.meta_path)
+        now_epoch = time.time()
+        if metadata.cooldown_until_epoch > now_epoch:
+            remaining = min(int(metadata.cooldown_until_epoch - now_epoch) + 1, MAX_COOLDOWN_SECONDS)
+            self._cooldown_until = max(self._cooldown_until, now_mono + remaining)
+            raise AuthenticationError(
+                f"Too many incorrect attempts. Please wait {remaining}s before trying again."
+            )
+
         if not verify_password_verifier(metadata.verifier, master_password):
-            self._register_failed_attempt()
-            logger.warning("Failed master password login attempt.")
-            raise AuthenticationError("Incorrect master password.")
+            self._register_failed_attempt(metadata)
+            logger.warning("Failed master password unlock attempt.")
+            raise AuthenticationError("Incorrect Master Password. Please check and try again.")
 
         raw_key = derive_database_key(master_password, metadata.kdf_salt, metadata.kdf_params)
         db = VaultDatabase(self.db_path)
@@ -293,7 +332,7 @@ class VaultAuthManager:
             db.open(raw_key, create_if_missing=False)
             db.ensure_schema_valid()
         except AuthenticationError:
-            self._register_failed_attempt()
+            self._register_failed_attempt(metadata)
             db.close()
             raise
         except Exception:
@@ -301,6 +340,10 @@ class VaultAuthManager:
             raise
         finally:
             zero_bytearray(raw_key)
+
+        if metadata.failed_attempts > 0 or metadata.cooldown_until_epoch > 0.0:
+            metadata = metadata.with_lockout(0, 0.0)
+            write_metadata_atomic(self.meta_path, metadata)
 
         self._db = db
         self._metadata = metadata
@@ -333,16 +376,19 @@ class VaultAuthManager:
 
         if not verify_password_verifier(metadata.verifier, current_password):
             logger.warning("Master password change rejected: current password incorrect.")
-            raise AuthenticationError("Current master password is incorrect.")
+            raise AuthenticationError("Your current Master Password is incorrect.")
 
         if new_password != confirm_password:
-            raise ValidationError("New master password and confirmation do not match.")
+            raise ValidationError("Your new Master Password entries don't match.")
         if new_password == current_password:
-            raise ValidationError("New master password must differ from the current password.")
+            raise ValidationError("Your new Master Password must be different from the current one.")
 
         ok, errors = validate_master_password(new_password)
         if not ok:
             raise WeakPasswordError(" ".join(errors))
+
+        if self._password_distinct_validator is not None:
+            self._password_distinct_validator(new_password)
 
         # Safety snapshot before rekeying so a mid-operation failure never bricks the vault
         backup_db_tmp = self.db_path.with_suffix(".db.rekey_bak")
@@ -364,11 +410,10 @@ class VaultAuthManager:
         try:
             db.rekey(new_key)
             write_metadata_atomic(self.meta_path, new_metadata)
-            db.record_audit_event("MASTER_PASSWORD_CHANGED", "Master password and encryption key rotated.")
+            db.record_audit_event("MASTER_PASSWORD_CHANGED", "Master Password updated.")
             self._metadata = new_metadata
             logger.info("Master password and SQLCipher encryption key rotated.")
         except Exception:
-            # Roll back database & metadata if anything failed
             db.close()
             self._db = None
             if backup_db_tmp.exists():
@@ -383,9 +428,20 @@ class VaultAuthManager:
 
         self.touch_activity()
 
-    def _register_failed_attempt(self) -> None:
-        self._failed_attempts += 1
+    def _register_failed_attempt(self, metadata: VaultMetadata | None = None) -> None:
+        base_attempts = metadata.failed_attempts if metadata is not None else 0
+        self._failed_attempts = max(self._failed_attempts, base_attempts) + 1
+        cooldown_epoch = 0.0
         if self._failed_attempts >= 5:
-            exponent = min(self._failed_attempts - 5, 5)
-            delay = min(30, 2 ** exponent)
+            exponent = min(self._failed_attempts - 5, 6)
+            delay = min(MAX_COOLDOWN_SECONDS, 2 ** exponent)
             self._cooldown_until = time.monotonic() + delay
+            cooldown_epoch = time.time() + delay
+        if metadata is not None and self.meta_path.exists():
+            try:
+                write_metadata_atomic(
+                    self.meta_path,
+                    metadata.with_lockout(self._failed_attempts, cooldown_epoch),
+                )
+            except OSError:
+                pass

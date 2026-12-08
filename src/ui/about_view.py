@@ -1,16 +1,16 @@
-"""About application & security architecture overview screen."""
+"""About CobaltKey & security model screen."""
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
-from src.__init__ import __display_name__, __version__
+from src.__init__ import __display_name__, __tagline__, __version__
 from src.ui.icons import make_app_pixmap
 from src.ui.widgets import make_card
 
 
 class AboutView(QWidget):
-    """Displays version, cryptography stack, and honest security limitations."""
+    """Displays version, security model, and honest limitations."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -26,23 +26,24 @@ class AboutView(QWidget):
         logo = QLabel()
         logo.setPixmap(make_app_pixmap(56))
 
-        ver = QLabel(f"Version {__version__} — Offline Desktop Edition")
+        ver = QLabel(f"{__display_name__} v{__version__} — {__tagline__}")
         ver.setObjectName("SectionTitle")
 
         arch = QLabel(
-            "Security Architecture:\n"
-            "• Master Password Verification: Argon2id with independent 128-bit cryptographic salt\n"
-            "• Database Key Derivation: Argon2id (256-bit key) with separate independent salt\n"
-            "• Full Database Encryption: SQLCipher 4 AES-256 with HMAC-SHA512 per-page authentication\n"
-            "• Password Generation: Python `secrets` CSPRNG\n"
-            "• Privacy Guarantee: 100% local storage, zero cloud sync, zero telemetry\n\n"
-            "Security Assumptions & Limitations:\n"
-            "• No password manager can fully protect against active malware, keyloggers, "
-            "or a compromised operating system.\n"
-            "• Python's garbage-collected strings prevent guaranteed immediate RAM erasure; "
-            "lock the vault when stepping away.\n"
-            "• There is no master password recovery backdoor. Keep encrypted backups and remember "
-            "your master password."
+            "How Your Data Is Protected:\n"
+            "• Separate Account & Vault Credentials: Your Account Password signs you in and encrypts "
+            "portable backups; your Master Password exclusively unlocks your vault.\n"
+            "• Strong Key Derivation: Salted Argon2id protects your Account Password, Master Password, "
+            "and database encryption key with independent random salts.\n"
+            "• Full Vault Encryption: Logins, usernames, URLs, notes, and categories are encrypted on disk "
+            "using SQLCipher 4 (AES-256) with integrity verification.\n"
+            "• Offline by Design: Zero cloud servers, zero accounts on remote servers, and zero telemetry.\n\n"
+            "Important Limitations to Know:\n"
+            "• Local-first accounts cannot be reset by email. If you forget your Master Password, "
+            "your vault cannot be decrypted.\n"
+            "• No desktop software can protect against active malware or keyloggers already running "
+            "on your computer.\n"
+            "• Always keep verified encrypted backups (.ckbak) in a safe offline location."
         )
         arch.setObjectName("MutedText")
         arch.setWordWrap(True)

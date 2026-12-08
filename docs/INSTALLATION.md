@@ -1,32 +1,30 @@
-# Installation & Build Guide
+# Installation & Packaging Guide
 
-## Running Standalone Releases (No Python Required)
+## End-User Installation (No Developer Tools Needed)
 
-### Windows
-1. Download `PasswordManager.exe` (single-file executable) or `AegisVault-1.0.0-win64-portable.zip` from GitHub Releases.
-2. Run `PasswordManager.exe` directly (or extract the portable zip and launch `PasswordManager.exe`).
-3. Your encrypted vault is stored separately in `%LOCALAPPDATA%\PasswordManager`, so upgrading the executable preserves your vault.
+### Windows (Verified Locally)
+1. Download **`CobaltKey-Setup-1.0.0-win64.exe`** from GitHub Releases or `releases/windows/`.
+2. Run the setup wizard—no Python or external runtime is required.
+3. Launch **CobaltKey** from the Desktop shortcut or Start Menu.
+4. To uninstall, use **Windows Settings → Apps → CobaltKey → Uninstall** or the Start Menu Uninstall shortcut.
 
-### macOS
-1. Download `AegisVault-1.0.0-macOS.dmg` from GitHub Releases.
-2. Open the DMG and drag `PasswordManager.app` into `/Applications`.
-3. Note: Unsigned builds may require right-clicking `PasswordManager.app` and selecting **Open** on first launch (macOS Gatekeeper).
-4. Vault data is stored in `~/Library/Application Support/PasswordManager`.
+*(A standalone portable archive, `CobaltKey-1.0.0-win64-portable.zip`, is also generated alongside the installer.)*
 
-### Linux
-1. Download `AegisVault-1.0.0-linux-x86_64.tar.gz` or `aegisvault_1.0.0_amd64.deb` from GitHub Releases.
-2. For `.deb` (Debian/Ubuntu):
+### macOS (CI Build Recipe)
+1. Build on macOS or download `CobaltKey-1.0.0-macOS.dmg` from GitHub Releases.
+2. Open the DMG and drag `CobaltKey.app` into `/Applications`.
+3. Unsigned builds may require right-clicking `CobaltKey.app` and choosing **Open** on first launch.
+
+### Linux (CI Build Recipe)
+1. Build on Linux or download `cobaltkey_1.0.0_amd64.deb` or `CobaltKey-1.0.0-linux-x86_64.tar.gz` (or `.AppImage` when `appimagetool` is installed).
+2. Install `.deb` on Debian/Ubuntu:
    ```bash
-   sudo dpkg -i aegisvault_1.0.0_amd64.deb
-   aegisvault
+   sudo dpkg -i cobaltkey_1.0.0_amd64.deb
+   cobaltkey
    ```
-3. For tarball:
-   ```bash
-   tar -xzf AegisVault-1.0.0-linux-x86_64.tar.gz
-   ./PasswordManager-Linux/PasswordManager
-   ```
-4. Linux prerequisite: standard X11/Wayland Qt runtime libraries (`libegl1`, `libgl1`, `libxkbcommon-x11-0`, `libxcb-cursor0`).
-5. Vault data is stored in `$XDG_DATA_HOME/password-manager` or `~/.local/share/password-manager`.
+3. Prerequisite system libraries for Qt 6 on Linux: `libegl1`, `libgl1`, `libxkbcommon-x11-0`, `libxcb-cursor0`.
+
+> **Platform Testing Note:** The Windows standalone installer and portable bundle are built and verified directly on Windows. macOS and Linux packaging scripts are configured for their respective platforms and automated via GitHub Actions, and should be tested on native macOS/Linux hosts before distributing.
 
 ---
 
@@ -41,12 +39,13 @@ pytest -v
 python -m src.main
 ```
 
-### Packaging Executables Locally
+### Clean Release Packaging
 
-- **Windows**:
+All intermediate PyInstaller build files are written to temporary directories and deleted automatically when packaging finishes. Finished installers are placed exclusively in `releases/`:
+
+- **Windows** (requires Inno Setup 6 or 7 for the setup wizard):
   ```powershell
-  $env:AEGISVAULT_BUILD_MODE = "onefile"
-  pyinstaller --noconfirm --clean installer\windows\PasswordManager.spec
+  .\.venv\Scripts\python.exe installer\build_release.py
   ```
 - **macOS**:
   ```bash

@@ -11,7 +11,7 @@ from src.core.database import AccountRecord, CategoryRecord
 from src.core.exceptions import ValidationError
 from src.utils.security import analyze_password_strength
 
-logger = logging.getLogger("aegisvault.service")
+logger = logging.getLogger("cobaltkey.service")
 
 
 @dataclass(frozen=True)
@@ -289,11 +289,11 @@ class PasswordManagerService:
         if not clean_title and clean_site:
             clean_title = clean_site
         if not clean_title:
-            raise ValidationError("Account title or website name is required.")
+            raise ValidationError("Please enter a title or website name for this login.")
         if not clean_user:
-            raise ValidationError("Username or email is required.")
+            raise ValidationError("Please enter a username or email address.")
         if not password:
-            raise ValidationError("Password cannot be empty.")
+            raise ValidationError("Please enter a password.")
         if len(clean_title) > 120 or len(clean_site) > 120:
             raise ValidationError("Title and website name must be 120 characters or fewer.")
         if len(clean_url) > 512:

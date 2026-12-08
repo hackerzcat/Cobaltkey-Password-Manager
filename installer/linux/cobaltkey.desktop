@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CobaltKey
+Comment=Private offline desktop password manager powered by Argon2id and SQLCipher
+Exec=cobaltkey
+Icon=cobaltkey
+Categories=Utility;Security;
+Terminal=false

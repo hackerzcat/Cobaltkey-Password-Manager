@@ -22,7 +22,7 @@ from src.ui.widgets import make_card
 
 
 class CategoriesView(QWidget):
-    """Create, rename, delete, and jump to filtered account categories."""
+    """Create, rename, delete, and jump to filtered login categories."""
 
     category_selected = Signal(int)
     status_message = Signal(str)
@@ -37,7 +37,7 @@ class CategoriesView(QWidget):
 
         title = QLabel("Categories")
         title.setObjectName("PageTitle")
-        sub = QLabel("Organize accounts into logical groups. Double-click a category to view its passwords.")
+        sub = QLabel("Group your logins by purpose. Double-click any category to filter its logins.")
         sub.setObjectName("PageSubtitle")
         root.addWidget(title)
         root.addWidget(sub)
@@ -45,7 +45,7 @@ class CategoriesView(QWidget):
         card, layout = make_card()
         add_row = QHBoxLayout()
         self._new_name = QLineEdit()
-        self._new_name.setPlaceholderText("New category name...")
+        self._new_name.setPlaceholderText("New category name (e.g., Travel, Subscriptions)...")
         self._new_name.returnPressed.connect(self._create_category)
         btn_add = QPushButton("Add Category")
         btn_add.setObjectName("PrimaryButton")
@@ -55,24 +55,26 @@ class CategoriesView(QWidget):
 
         self._list = QListWidget()
         self._list.itemDoubleClicked.connect(self._open_category)
+        self._list.currentItemChanged.connect(self._update_buttons)
 
         btn_row = QHBoxLayout()
-        btn_open = QPushButton("View Accounts")
-        btn_open.clicked.connect(self._open_selected)
-        btn_rename = QPushButton("Rename")
-        btn_rename.clicked.connect(self._rename_selected)
-        btn_delete = QPushButton("Delete")
-        btn_delete.setObjectName("DangerButton")
-        btn_delete.clicked.connect(self._delete_selected)
-        btn_row.addWidget(btn_open)
-        btn_row.addWidget(btn_rename)
-        btn_row.addWidget(btn_delete)
+        self._btn_open = QPushButton("View Logins")
+        self._btn_open.clicked.connect(self._open_selected)
+        self._btn_rename = QPushButton("Rename")
+        self._btn_rename.clicked.connect(self._rename_selected)
+        self._btn_delete = QPushButton("Delete")
+        self._btn_delete.setObjectName("DangerButton")
+        self._btn_delete.clicked.connect(self._delete_selected)
+        btn_row.addWidget(self._btn_open)
+        btn_row.addWidget(self._btn_rename)
+        btn_row.addWidget(self._btn_delete)
         btn_row.addStretch()
 
         layout.addLayout(add_row)
         layout.addWidget(self._list, 1)
         layout.addLayout(btn_row)
         root.addWidget(card, 1)
+        self._update_buttons()
 
     def refresh(self) -> None:
         self._list.clear()
@@ -83,21 +85,30 @@ class CategoriesView(QWidget):
 
         for cat in self._service.list_categories():
             cnt = counts.get(cat.id, 0)
-            item = QListWidgetItem(f"{cat.name}  ({cnt} accounts)")
+            noun = "login" if cnt == 1 else "logins"
+            item = QListWidgetItem(f"{cat.name}  ({cnt} {noun})")
             item.setData(Qt.ItemDataRole.UserRole, (cat.id, cat.name))
             self._list.addItem(item)
+        self._update_buttons()
+
+    def _update_buttons(self) -> None:
+        has_sel = self._selected_category() is not None
+        self._btn_open.setEnabled(has_sel)
+        self._btn_rename.setEnabled(has_sel)
+        self._btn_delete.setEnabled(has_sel)
 
     def _create_category(self) -> None:
         name = self._new_name.text().strip()
         if not name:
+            QMessageBox.information(self, "Enter a Name", "Type a category name first.")
             return
         try:
             self._service.create_category(name)
             self._new_name.clear()
             self.refresh()
-            self.status_message.emit(f"Category '{name}' created.")
+            self.status_message.emit(f"Category '{name}' added.")
         except VaultError as exc:
-            QMessageBox.warning(self, "Category Error", str(exc))
+            QMessageBox.warning(self, "Could Not Add Category", str(exc))
 
     def _selected_category(self) -> tuple[int, str] | None:
         item = self._list.currentItem()
@@ -139,7 +150,7 @@ class CategoriesView(QWidget):
         reply = QMessageBox.question(
             self,
             "Delete Category",
-            f"Delete category '{cat[1]}'? Accounts in this category will become Uncategorized.",
+            f"Delete '{cat[1]}'? Any logins in this category will remain saved as Uncategorized.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -148,6 +159,6 @@ class CategoriesView(QWidget):
         try:
             self._service.delete_category(cat[0])
             self.refresh()
-            self.status_message.emit("Category deleted.")
+            self.status_message.emit(f"Category '{cat[1]}' deleted.")
         except VaultError as exc:
             QMessageBox.warning(self, "Delete Failed", str(exc))

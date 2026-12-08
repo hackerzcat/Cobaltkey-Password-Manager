@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Linux standalone PasswordManager distribution."""
+"""PyInstaller spec for Linux standalone CobaltKey distribution."""
 
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
@@ -28,7 +28,13 @@ excludes = [
     "PySide6.QtWebEngineWidgets",
     "PySide6.QtPdf",
     "PySide6.QtPdfWidgets",
+    "PySide6.Qt3DCore",
+    "PySide6.QtQuick",
+    "PySide6.QtQml",
     "tkinter",
+    "pytest",
+    "pytestqt",
+    "PyInstaller",
 ]
 
 a = Analysis(
@@ -48,7 +54,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="PasswordManager",
+    name="CobaltKey",
     debug=False,
     strip=False,
     upx=False,
@@ -61,5 +67,5 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name="PasswordManager-Linux",
+    name="CobaltKey-Linux",
 )

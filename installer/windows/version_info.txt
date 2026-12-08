@@ -15,13 +15,13 @@ VSVersionInfo(
         StringTable(
           '040904B0',
           [
-            StringStruct('CompanyName', 'AegisVault'),
-            StringStruct('FileDescription', 'AegisVault Secure Offline Password Manager'),
+            StringStruct('CompanyName', 'CobaltKey'),
+            StringStruct('FileDescription', 'CobaltKey Private Offline Password Manager'),
             StringStruct('FileVersion', '1.0.0.0'),
-            StringStruct('InternalName', 'PasswordManager'),
+            StringStruct('InternalName', 'CobaltKey'),
             StringStruct('LegalCopyright', 'MIT License'),
-            StringStruct('OriginalFilename', 'PasswordManager.exe'),
-            StringStruct('ProductName', 'AegisVault Password Manager'),
+            StringStruct('OriginalFilename', 'CobaltKey.exe'),
+            StringStruct('ProductName', 'CobaltKey'),
             StringStruct('ProductVersion', '1.0.0.0')
           ]
         )

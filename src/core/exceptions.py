@@ -1,10 +1,10 @@
-"""Domain-specific exceptions for AegisVault."""
+"""Domain-specific exceptions for CobaltKey."""
 
 from __future__ import annotations
 
 
 class VaultError(Exception):
-    """Base exception for all password vault errors."""
+    """Base exception for all CobaltKey errors."""
 
 
 class CryptoDriverError(VaultError):
@@ -20,7 +20,7 @@ class VaultAlreadyExistsError(VaultError):
 
 
 class AuthenticationError(VaultError):
-    """Raised when master password verification fails or rate-limit cooldown is active."""
+    """Raised when password verification fails or rate-limit cooldown is active."""
 
 
 class VaultLockedError(VaultError):
@@ -32,15 +32,31 @@ class VaultCorruptedError(VaultError):
 
 
 class WeakPasswordError(VaultError):
-    """Raised when a master password fails strength policy."""
+    """Raised when a password fails minimum strength rules."""
 
 
 class ValidationError(VaultError):
     """Raised when input data fails validation constraints."""
 
 
+class PasswordSeparationError(ValidationError):
+    """Raised when the Account/Backup Password matches the Master Password."""
+
+
+class AccountError(VaultError):
+    """Base exception for local account management operations."""
+
+
+class AccountNotFoundError(AccountError):
+    """Raised when a requested local account does not exist."""
+
+
+class DuplicateAccountError(AccountError):
+    """Raised when registering or updating an account with an email already in use."""
+
+
 class RecordNotFoundError(VaultError):
-    """Raised when an account or category does not exist."""
+    """Raised when an account entry or category does not exist."""
 
 
 class DuplicateRecordError(VaultError):
@@ -48,7 +64,7 @@ class DuplicateRecordError(VaultError):
 
 
 class BackupError(VaultError):
-    """Raised when encrypted backup creation or verification fails."""
+    """Raised when encrypted backup creation, verification, or restoration fails."""
 
 
 class MigrationError(VaultError):

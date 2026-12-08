@@ -11,7 +11,7 @@ from src.utils.paths import get_log_dir, get_log_file_path
 from src.utils.security import ensure_secure_directory, restrict_path_permissions
 
 _SENSITIVE_KEY_PATTERN = re.compile(
-    r"(?i)(password|passwd|master_pwd|secret|key_hex|pragma\s+key|fernet|cipher_key)"
+    r"(?i)(password|passwd|master_pwd|account_password|backup_password|secret|key_hex|pragma\s+key|fernet|cipher_key|verifier|kdf_salt)"
     r"\s*[:=]\s*[^\s,;]+"
 )
 
@@ -35,10 +35,10 @@ class SensitiveDataFilter(logging.Filter):
 
 def configure_logging(data_dir: Path, level: int = logging.INFO) -> Path:
     """Configure rotating file logging inside the local app data directory."""
-    log_dir = ensure_secure_directory(get_log_dir(data_dir))
+    ensure_secure_directory(get_log_dir(data_dir))
     log_file = get_log_file_path(data_dir)
 
-    root_logger = logging.getLogger("aegisvault")
+    root_logger = logging.getLogger("cobaltkey")
     root_logger.setLevel(level)
     root_logger.propagate = False
 

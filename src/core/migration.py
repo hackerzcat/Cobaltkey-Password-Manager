@@ -30,7 +30,7 @@ from src.core.password_manager import PasswordManagerService
 from src.utils.paths import get_legacy_db_path
 from src.utils.security import ensure_secure_directory, restrict_path_permissions
 
-logger = logging.getLogger("aegisvault.migration")
+logger = logging.getLogger("cobaltkey.migration")
 
 
 @dataclass(frozen=True)
@@ -199,7 +199,7 @@ def migrate_legacy_database(
                 website_url=website_url,
                 username=uname,
                 password=plaintext_pwd,
-                notes="Migrated from legacy PasswordManagerApp database.",
+                notes="Imported from a legacy password database.",
                 category_id=migrated_cat_id,
             )
             existing_keys.add((uname.lower(), site.lower(), plaintext_pwd))

@@ -7,6 +7,8 @@ __pycache__/
 .eggs/
 build/
 dist/
+releases/
+.packaging_tmp/
 *.spec.bak
 
 # Virtual environments
@@ -29,11 +31,13 @@ htmlcov/
 *.db-shm
 *.sqlite
 *.sqlite3
+*.ckbak
 *.pmbak
 *.vaultbak
 *.key
 *.pem
 *.log
+accounts.json
 vault.meta.json
 .PasswordManagerApp/
 

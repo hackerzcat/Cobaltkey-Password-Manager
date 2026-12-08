@@ -1,4 +1,4 @@
-"""Modern cybersecurity-inspired Dark and Light theme stylesheets."""
+"""Modern, minimalist Dark and Light theme stylesheets for CobaltKey."""
 
 from __future__ import annotations
 
@@ -20,53 +20,68 @@ class ThemePalette:
     accent: str
     accent_hover: str
     accent_soft: str
+    accent_text: str
     success: str
     warning: str
     danger: str
     sidebar_bg: str
+    sidebar_border: str
+    sidebar_text: str
+    sidebar_muted: str
     sidebar_active: str
+    sidebar_action_bg: str
 
 
 DARK_PALETTE = ThemePalette(
     name="dark",
-    bg_primary="#0B1120",
-    bg_secondary="#111827",
-    bg_card="#162033",
-    bg_input="#0F172A",
-    bg_hover="#1E293B",
-    border="#26334D",
-    text_primary="#F1F5F9",
+    bg_primary="#0B0F19",
+    bg_secondary="#101624",
+    bg_card="#141C2E",
+    bg_input="#0D1321",
+    bg_hover="#1C2740",
+    border="#23304A",
+    text_primary="#F8FAFC",
     text_secondary="#CBD5E1",
-    text_muted="#94A3B8",
-    accent="#38BDF8",
-    accent_hover="#0EA5E9",
-    accent_soft="#16324F",
+    text_muted="#8B9BB4",
+    accent="#3B82F6",
+    accent_hover="#2563EB",
+    accent_soft="#172A4D",
+    accent_text="#FFFFFF",
     success="#10B981",
     warning="#F59E0B",
     danger="#EF4444",
-    sidebar_bg="#090E1A",
-    sidebar_active="#172542",
+    sidebar_bg="#080C15",
+    sidebar_border="#1B253B",
+    sidebar_text="#F1F5F9",
+    sidebar_muted="#8B9BB4",
+    sidebar_active="#152238",
+    sidebar_action_bg="#121A2B",
 )
 
 LIGHT_PALETTE = ThemePalette(
     name="light",
-    bg_primary="#F4F7FB",
+    bg_primary="#F5F7FA",
     bg_secondary="#FFFFFF",
     bg_card="#FFFFFF",
     bg_input="#F8FAFC",
-    bg_hover="#EFF4FA",
-    border="#DCE4F0",
+    bg_hover="#EFF4FB",
+    border="#E2E8F0",
     text_primary="#0F172A",
     text_secondary="#334155",
     text_muted="#64748B",
-    accent="#0284C7",
-    accent_hover="#0369A1",
-    accent_soft="#E0F2FE",
+    accent="#2563EB",
+    accent_hover="#1D4ED8",
+    accent_soft="#DBEAFE",
+    accent_text="#FFFFFF",
     success="#059669",
     warning="#D97706",
     danger="#DC2626",
-    sidebar_bg="#0F172A",
-    sidebar_active="#1E293B",
+    sidebar_bg="#FFFFFF",
+    sidebar_border="#E2E8F0",
+    sidebar_text="#0F172A",
+    sidebar_muted="#64748B",
+    sidebar_active="#EFF6FF",
+    sidebar_action_bg="#F8FAFC",
 )
 
 
@@ -76,8 +91,6 @@ def get_palette(theme_name: str) -> ThemePalette:
 
 def build_stylesheet(theme_name: str = "dark") -> str:
     p = get_palette(theme_name)
-    sidebar_text = "#F1F5F9"
-    sidebar_muted = "#94A3B8"
     return f"""
     QMainWindow, QDialog {{
         background-color: {p.bg_primary};
@@ -91,31 +104,36 @@ def build_stylesheet(theme_name: str = "dark") -> str:
     }}
     QFrame#Sidebar {{
         background-color: {p.sidebar_bg};
-        border-right: 1px solid {p.border};
+        border-right: 1px solid {p.sidebar_border};
     }}
     QLabel#SidebarBrand {{
-        color: {sidebar_text};
+        color: {p.sidebar_text};
         font-size: 16px;
         font-weight: 700;
-        letter-spacing: 0.4px;
+        letter-spacing: 0.2px;
     }}
     QLabel#SidebarSub {{
-        color: {sidebar_muted};
+        color: {p.sidebar_muted};
         font-size: 11px;
+    }}
+    QFrame#SidebarUserChip {{
+        background-color: {p.sidebar_action_bg};
+        border: 1px solid {p.sidebar_border};
+        border-radius: 10px;
     }}
     QPushButton#NavButton {{
         background-color: transparent;
-        color: {sidebar_muted};
+        color: {p.sidebar_muted};
         border: none;
         border-radius: 8px;
-        padding: 10px 14px;
+        padding: 9px 12px;
         text-align: left;
         font-size: 13px;
         font-weight: 500;
     }}
     QPushButton#NavButton:hover {{
         background-color: {p.sidebar_active};
-        color: {sidebar_text};
+        color: {p.sidebar_text};
     }}
     QPushButton#NavButton[active="true"] {{
         background-color: {p.sidebar_active};
@@ -124,9 +142,9 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         border-left: 3px solid {p.accent};
     }}
     QPushButton#SidebarActionButton {{
-        background-color: #162033;
-        color: {sidebar_text};
-        border: 1px solid #26334D;
+        background-color: {p.sidebar_action_bg};
+        color: {p.sidebar_text};
+        border: 1px solid {p.sidebar_border};
         border-radius: 8px;
         padding: 8px 12px;
         text-align: left;
@@ -146,6 +164,26 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         border: 1px solid {p.border};
         border-radius: 12px;
     }}
+    QFrame#BannerInfo {{
+        background-color: rgba(59, 130, 246, 0.10);
+        border: 1px solid rgba(59, 130, 246, 0.30);
+        border-radius: 10px;
+    }}
+    QFrame#BannerWarning {{
+        background-color: rgba(245, 158, 11, 0.10);
+        border: 1px solid rgba(245, 158, 11, 0.35);
+        border-radius: 10px;
+    }}
+    QFrame#BannerSuccess {{
+        background-color: rgba(16, 185, 129, 0.10);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        border-radius: 10px;
+    }}
+    QFrame#BannerDanger {{
+        background-color: rgba(239, 68, 68, 0.10);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        border-radius: 10px;
+    }}
     QLabel#PageTitle {{
         font-size: 22px;
         font-weight: 700;
@@ -164,13 +202,25 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         color: {p.text_muted};
         font-size: 12px;
     }}
+    QLabel#FieldLabel {{
+        color: {p.text_secondary};
+        font-size: 12px;
+        font-weight: 600;
+    }}
     QLabel#StatValue {{
-        font-size: 26px;
+        font-size: 25px;
         font-weight: 700;
         color: {p.text_primary};
     }}
+    QLabel#AvatarBadge {{
+        background-color: {p.accent_soft};
+        color: {p.accent};
+        border-radius: 18px;
+        font-weight: 700;
+        font-size: 13px;
+    }}
     QLabel#BadgeSuccess {{
-        background-color: rgba(16, 185, 129, 0.16);
+        background-color: rgba(16, 185, 129, 0.15);
         color: {p.success};
         border: 1px solid rgba(16, 185, 129, 0.35);
         border-radius: 10px;
@@ -179,7 +229,7 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         font-weight: 600;
     }}
     QLabel#BadgeWarning {{
-        background-color: rgba(245, 158, 11, 0.16);
+        background-color: rgba(245, 158, 11, 0.15);
         color: {p.warning};
         border: 1px solid rgba(245, 158, 11, 0.35);
         border-radius: 10px;
@@ -188,7 +238,7 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         font-weight: 600;
     }}
     QLabel#BadgeDanger {{
-        background-color: rgba(239, 68, 68, 0.16);
+        background-color: rgba(239, 68, 68, 0.15);
         color: {p.danger};
         border: 1px solid rgba(239, 68, 68, 0.35);
         border-radius: 10px;
@@ -203,6 +253,7 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         border-radius: 8px;
         padding: 8px 12px;
         selection-background-color: {p.accent};
+        selection-color: #FFFFFF;
     }}
     QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus {{
         border: 1px solid {p.accent};
@@ -212,6 +263,7 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         color: {p.text_primary};
         border: 1px solid {p.border};
         selection-background-color: {p.accent_soft};
+        selection-color: {p.text_primary};
     }}
     QPushButton {{
         background-color: {p.bg_hover};
@@ -225,21 +277,37 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         border-color: {p.accent};
     }}
     QPushButton:disabled {{
-        opacity: 0.5;
+        color: {p.text_muted};
+        background-color: {p.bg_input};
+        border-color: {p.border};
     }}
     QPushButton#PrimaryButton {{
         background-color: {p.accent};
-        color: #06121F;
+        color: {p.accent_text};
         border: none;
         border-radius: 8px;
         padding: 9px 18px;
-        font-weight: 700;
+        font-weight: 600;
     }}
     QPushButton#PrimaryButton:hover {{
         background-color: {p.accent_hover};
     }}
+    QPushButton#PrimaryButton:disabled {{
+        background-color: {p.bg_hover};
+        color: {p.text_muted};
+    }}
+    QPushButton#LinkButton {{
+        background-color: transparent;
+        color: {p.accent};
+        border: none;
+        padding: 4px 6px;
+        font-weight: 600;
+    }}
+    QPushButton#LinkButton:hover {{
+        text-decoration: underline;
+    }}
     QPushButton#DangerButton {{
-        background-color: rgba(239, 68, 68, 0.14);
+        background-color: rgba(239, 68, 68, 0.12);
         color: {p.danger};
         border: 1px solid rgba(239, 68, 68, 0.45);
         border-radius: 8px;
@@ -249,6 +317,11 @@ def build_stylesheet(theme_name: str = "dark") -> str:
     QPushButton#DangerButton:hover {{
         background-color: {p.danger};
         color: #FFFFFF;
+    }}
+    QPushButton#DangerButton:disabled {{
+        background-color: {p.bg_input};
+        color: {p.text_muted};
+        border-color: {p.border};
     }}
     QPushButton#IconButton {{
         background-color: transparent;
@@ -269,7 +342,7 @@ def build_stylesheet(theme_name: str = "dark") -> str:
         outline: none;
     }}
     QTableWidget::item, QListWidget::item {{
-        padding: 6px 8px;
+        padding: 7px 10px;
     }}
     QTableWidget::item:selected, QListWidget::item:selected {{
         background-color: {p.accent_soft};
@@ -315,5 +388,8 @@ def build_stylesheet(theme_name: str = "dark") -> str:
     QScrollArea {{
         border: none;
         background-color: transparent;
+    }}
+    QCheckBox, QRadioButton {{
+        spacing: 8px;
     }}
     """

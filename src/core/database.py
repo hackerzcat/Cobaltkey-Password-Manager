@@ -36,7 +36,7 @@ from src.core.exceptions import (
 )
 from src.utils.security import restrict_path_permissions, zero_bytearray
 
-logger = logging.getLogger("aegisvault.database")
+logger = logging.getLogger("cobaltkey.database")
 
 SCHEMA_VERSION = 1
 
@@ -152,7 +152,7 @@ class VaultDatabase:
                 msg = str(exc).lower()
                 if "file is not a database" in msg or "hmac" in msg or "malformed" in msg:
                     raise AuthenticationError(
-                        "Unable to decrypt vault database: invalid key or tampered file."
+                        "We couldn't unlock your vault. The Master Password may be incorrect, or the vault file may have been damaged."
                     ) from exc
                 raise VaultCorruptedError(f"Failed to read vault database: {exc}") from exc
 

@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aegisvault-password-manager"
+name = "cobaltkey"
 version = "1.0.0"
-description = "Secure, offline, cross-platform desktop password manager powered by Argon2id and SQLCipher"
+description = "CobaltKey — Private, offline desktop password manager powered by Argon2id and SQLCipher"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.11"
@@ -40,7 +40,7 @@ dev = [
 ]
 
 [project.gui-scripts]
-aegisvault = "src.main:main"
+cobaltkey = "src.main:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

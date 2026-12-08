@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
     QPushButton,
     QSpinBox,
@@ -20,7 +22,7 @@ from src.utils.clipboard import SecureClipboardManager
 
 
 class SettingsView(QWidget):
-    """Preferences stored securely inside the encrypted SQLCipher vault."""
+    """Preferences stored securely inside the encrypted vault."""
 
     theme_changed = Signal(str)
     status_message = Signal(str)
@@ -41,9 +43,9 @@ class SettingsView(QWidget):
         root.setContentsMargins(24, 20, 24, 20)
         root.setSpacing(14)
 
-        title = QLabel("Settings")
+        title = QLabel("Preferences")
         title.setObjectName("PageTitle")
-        sub = QLabel("Configure session timeout, clipboard protection, appearance, and local storage.")
+        sub = QLabel("Adjust automatic locking, clipboard clearing, appearance, and local storage.")
         sub.setObjectName("PageSubtitle")
         root.addWidget(title)
         root.addWidget(sub)
@@ -61,24 +63,31 @@ class SettingsView(QWidget):
         self._clipboard_spin.setSuffix(" seconds")
 
         self._theme_combo = QComboBox()
-        self._theme_combo.addItem("Dark Mode (Cybersecurity)", "dark")
-        self._theme_combo.addItem("Light Mode (Clean Minimal)", "light")
+        self._theme_combo.addItem("Dark Theme", "dark")
+        self._theme_combo.addItem("Light Theme", "light")
 
+        storage_row = QHBoxLayout()
         self._storage_lbl = QLabel("")
         self._storage_lbl.setObjectName("MutedText")
         self._storage_lbl.setWordWrap(True)
+        btn_open_dir = QPushButton("Open Folder")
+        btn_open_dir.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._auth.data_dir)))
+        )
+        storage_row.addWidget(self._storage_lbl, 1)
+        storage_row.addWidget(btn_open_dir)
 
-        form.addRow("Auto-lock after inactivity", self._auto_lock_spin)
-        form.addRow("Clear copied password after", self._clipboard_spin)
-        form.addRow("Application Theme", self._theme_combo)
-        form.addRow("Local Vault Directory", self._storage_lbl)
+        form.addRow("Lock vault after inactivity", self._auto_lock_spin)
+        form.addRow("Clear copied passwords after", self._clipboard_spin)
+        form.addRow("Appearance", self._theme_combo)
+        form.addRow("Vault folder", storage_row)
 
-        btn_save = QPushButton("Save Settings")
+        btn_save = QPushButton("Save Preferences")
         btn_save.setObjectName("PrimaryButton")
         btn_save.clicked.connect(self._save)
 
         layout.addLayout(form)
-        layout.addWidget(btn_save)
+        layout.addWidget(btn_save, alignment=Qt.AlignmentFlag.AlignLeft)
         root.addWidget(card)
         root.addStretch()
 
@@ -102,4 +111,4 @@ class SettingsView(QWidget):
         )
         self._clipboard.default_clear_seconds = updated.clipboard_clear_seconds
         self.theme_changed.emit(updated.theme)
-        self.status_message.emit("Settings saved inside encrypted vault.")
+        self.status_message.emit("Preferences saved.")

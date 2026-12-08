@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for AegisVault test suite."""
+"""Shared pytest fixtures for CobaltKey test suite."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from src.core.accounts import AccountManager
 from src.core.authentication import VaultAuthManager
 from src.core.encryption import Argon2Params
 from src.core.password_manager import PasswordManagerService
@@ -20,6 +21,8 @@ TEST_ARGON2_PARAMS = Argon2Params(
     salt_len=16,
 )
 
+STRONG_ACCOUNT_PWD = "Acct!SignIn#Pass2026"
+STRONG_ACCOUNT_PWD_2 = "Acct!Rotated#Pass2026"
 STRONG_MASTER_PWD = "Str0ng!Vault#Pass2026"
 STRONG_MASTER_PWD_2 = "R0tated!Master#Key2026"
 
@@ -29,6 +32,13 @@ def vault_dir(tmp_path: Path) -> Path:
     d = tmp_path / "vault_data"
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+@pytest.fixture()
+def account_manager(tmp_path: Path) -> AccountManager:
+    d = tmp_path / "cobaltkey_data"
+    d.mkdir(parents=True, exist_ok=True)
+    return AccountManager(d, kdf_params=TEST_ARGON2_PARAMS)
 
 
 @pytest.fixture()
