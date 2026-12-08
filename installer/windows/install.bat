@@ -28,15 +28,23 @@ set "QUERY_DETAIL="
 
 echo Locating CobaltKey Windows installer...
 
-call :find_installer "%WINDOWS_DIR%" && goto :run_installer
-call :find_installer "%REPO_ROOT%\releases\windows" && goto :run_installer
-call :find_installer "%REPO_ROOT%\releases" && goto :run_installer
-call :find_installer "%INSTALLER_DIR%" && goto :run_installer
-call :find_installer "%REPO_ROOT%" && goto :run_installer
-call :find_installer "%REPO_PARENT%" && goto :run_installer
-if defined USERPROFILE (
-    call :find_installer "%USERPROFILE%\Downloads" && goto :run_installer
+for %%D in (
+    "%WINDOWS_DIR%"
+    "%REPO_ROOT%\releases\windows"
+    "%REPO_ROOT%\releases"
+    "%INSTALLER_DIR%"
+    "%REPO_ROOT%"
+    "%REPO_PARENT%"
+    "%USERPROFILE%\Downloads"
+) do (
+    if not defined INSTALLER_EXE if not "%%~D"=="" if exist "%%~D" (
+        for /f "delims=" %%F in ('dir /b /a-d /o-d "%%~D\CobaltKey-Setup-*.exe" 2^>nul') do (
+            if not defined INSTALLER_EXE set "INSTALLER_EXE=%%~D\%%F"
+        )
+    )
 )
+
+if defined INSTALLER_EXE goto :run_installer
 
 echo Local installer was not found. Checking GitHub Releases...
 echo Repository: %RELEASES_PAGE%
@@ -50,7 +58,7 @@ if errorlevel 1 (
 
 if exist "%RELEASE_META%" del /f /q "%RELEASE_META%" >nul 2>&1
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { $releases = Invoke-RestMethod -Uri '%RELEASES_API%' -Headers @{ 'User-Agent' = 'CobaltKey-Installer'; 'Accept' = 'application/vnd.github+json' }; } catch { Write-Output ('ERR_API|' + $_.Exception.Message); exit 0 }; if (-not $releases -or $releases.Count -eq 0) { Write-Output 'ERR_NO_RELEASE|No published releases exist in this repository.'; exit 0 }; $candidates = @($releases | Where-Object { -not $_.draft -and -not $_.prerelease }); if ($candidates.Count -eq 0) { $candidates = @($releases | Where-Object { -not $_.draft }); }; $selectedAsset = $null; foreach ($rel in $candidates) { $exeAssets = @($rel.assets | Where-Object { $_.name -match '\.exe$' -and $_.browser_download_url }); if ($exeAssets.Count -gt 0) { $selectedAsset = ($exeAssets | Where-Object { $_.name -match '(?i)setup|installer' } | Select-Object -First 1); if (-not $selectedAsset) { $selectedAsset = ($exeAssets | Select-Object -First 1); }; break } }; if (-not $selectedAsset) { Write-Output 'ERR_NO_ASSET|No Windows installer (.exe) asset was found in the published GitHub Releases.'; exit 0 }; Write-Output ('ASSET|' + $selectedAsset.name + '|' + $selectedAsset.browser_download_url)" > "%RELEASE_META%"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { $r=Invoke-RestMethod -Uri '%RELEASES_API%' -Headers @{'User-Agent'='CobaltKey-Installer';'Accept'='application/vnd.github+json'} } catch { Write-Output ('ERR_API|'+$_.Exception.Message); exit 0 }; if (-not $r -or $r.Count -eq 0) { Write-Output 'ERR_NO_RELEASE|No published releases exist in this repository.'; exit 0 }; $c=@($r|Where-Object{-not $_.draft -and -not $_.prerelease}); if ($c.Count -eq 0) { $c=@($r|Where-Object{-not $_.draft}) }; $a=$null; foreach ($rel in $c) { $exes=@($rel.assets|Where-Object{$_.name -match '\.exe$' -and $_.browser_download_url}); if ($exes.Count -gt 0) { $a=($exes|Where-Object{$_.name -match '(?i)setup|installer'}|Select-Object -First 1); if (-not $a) { $a=($exes|Select-Object -First 1) }; break } }; if (-not $a) { Write-Output 'ERR_NO_ASSET|No Windows installer (.exe) asset was found in the published GitHub Releases.'; exit 0 }; Write-Output ('ASSET|'+$a.name+'|'+$a.browser_download_url)" > "%RELEASE_META%"
 
 if errorlevel 1 (
     if exist "%RELEASE_META%" del /f /q "%RELEASE_META%" >nul 2>&1
@@ -125,7 +133,7 @@ if not errorlevel 1 (
 if "%DOWNLOAD_OK%"=="0" (
     if exist "%DOWNLOADED_TEMP%" del /f /q "%DOWNLOADED_TEMP%" >nul 2>&1
     echo Attempting download via PowerShell...
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '%ASSET_URL%' -OutFile '%DOWNLOADED_TEMP%' -Headers @{ 'User-Agent' = 'CobaltKey-Installer' } -UseBasicParsing"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '%ASSET_URL%' -OutFile '%DOWNLOADED_TEMP%' -Headers @{'User-Agent'='CobaltKey-Installer'} -UseBasicParsing"
     if not errorlevel 1 set "DOWNLOAD_OK=1"
 )
 
@@ -179,13 +187,4 @@ exit /b 0
 :fail_with_pause
 echo.
 pause
-exit /b 1
-
-:find_installer
-set "SEARCH_DIR=%~1"
-if not exist "%SEARCH_DIR%" exit /b 1
-for /f "delims=" %%F in ('dir /b /a-d /o-d "%SEARCH_DIR%\CobaltKey-Setup-*.exe" 2^>nul') do (
-    set "INSTALLER_EXE=%SEARCH_DIR%\%%F"
-    exit /b 0
-)
 exit /b 1
