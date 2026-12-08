@@ -89,16 +89,6 @@ CobaltKey exports an encrypted SQLCipher snapshot (never plaintext) and verifies
 
 ---
 
-## Where Your Data Is Stored
-
-User data is kept outside the program installation folder so updates never overwrite your logins:
-
-- **Windows**: `%LOCALAPPDATA%\CobaltKey\`
-- **macOS**: `~/Library/Application Support/CobaltKey/`
-- **Linux**: `$XDG_DATA_HOME/cobaltkey/` or `~/.local/share/cobaltkey/`
-
----
-
 ## Uninstallation
 
 - **Windows**: Open **Settings → Apps → Installed apps**, find **CobaltKey**, and click **Uninstall** (or run Uninstall from the CobaltKey Start Menu folder).
@@ -149,15 +139,6 @@ Build scripts keep intermediate PyInstaller work files in temporary directories 
 # Windows (produces CobaltKey-Setup-1.0.0-win64.exe and portable ZIP in releases\windows\)
 .\.venv\Scripts\python.exe installer\build_release.py
 ```
-
----
-
-## Contributing
-
-1. Fork the repository and create a feature branch.
-2. Keep cryptographic defaults strong and never log secrets or store plaintext passwords.
-3. Add `pytest` tests for new behavior and confirm `pytest -v` passes.
-4. Submit a pull request explaining your changes.
 
 ---
 
