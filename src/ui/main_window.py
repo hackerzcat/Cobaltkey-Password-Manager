@@ -55,10 +55,16 @@ class _ActivityFilter(QObject):
 
     def __init__(self, window: MainWindow, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._window = window
+        self._window: MainWindow | None = window
+
+    def detach(self) -> None:
+        self._window = None
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        auth = self._window.auth
+        window = self._window
+        if window is None:
+            return False
+        auth = window.auth
         if auth is not None and auth.is_unlocked and event.type() in (
             QEvent.Type.MouseButtonPress,
             QEvent.Type.KeyPress,
@@ -136,6 +142,20 @@ class MainWindow(QMainWindow):
         self._root_stack.addWidget(self._unlock_vault_view)
 
         self._shell_widget: QWidget | None = None
+        self._pages: QStackedWidget | None = None
+        self._sb_avatar: QLabel | None = None
+        self._sb_name: QLabel | None = None
+        self._sb_email: QLabel | None = None
+        self._dashboard_view: DashboardView | None = None
+        self._password_list_view: PasswordListView | None = None
+        self._password_form_view: PasswordFormView | None = None
+        self._generator_view: GeneratorView | None = None
+        self._categories_view: CategoriesView | None = None
+        self._backup_view: BackupView | None = None
+        self._security_view: SecurityView | None = None
+        self._account_view: AccountSettingsView | None = None
+        self._settings_view: SettingsView | None = None
+        self._about_view: AboutView | None = None
         self._nav_buttons: dict[str, QPushButton] = {}
         self._nav_icons: dict[str, str] = {}
         self._page_map: dict[str, QWidget] = {}
@@ -169,18 +189,40 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+K"), self).activated.connect(self._focus_search)
 
     def _focus_search(self) -> None:
-        if self.auth is None or not self.auth.is_unlocked:
+        if self.auth is None or not self.auth.is_unlocked or self._password_list_view is None:
             return
         self.navigate_to("all")
         self._password_list_view._search_input.setFocus()
 
+    def _dispose_unlocked_shell(self) -> None:
+        """Detach and schedule safe deletion of the unlocked shell and clear stale child references."""
+        self._nav_buttons.clear()
+        self._nav_icons.clear()
+        self._page_map.clear()
+        self._pages = None
+        self._sb_avatar = None
+        self._sb_name = None
+        self._sb_email = None
+        self._dashboard_view = None
+        self._password_list_view = None
+        self._password_form_view = None
+        self._generator_view = None
+        self._categories_view = None
+        self._backup_view = None
+        self._security_view = None
+        self._account_view = None
+        self._settings_view = None
+        self._about_view = None
+        if self._shell_widget is not None:
+            self._root_stack.removeWidget(self._shell_widget)
+            self._shell_widget.hide()
+            self._shell_widget.deleteLater()
+            self._shell_widget = None
+
     def _rebuild_unlocked_shell(self) -> None:
         assert self.auth is not None and self.service is not None and self._active_profile is not None
 
-        if self._shell_widget is not None:
-            self._root_stack.removeWidget(self._shell_widget)
-            self._shell_widget.deleteLater()
-            self._shell_widget = None
+        self._dispose_unlocked_shell()
 
         shell = QWidget()
         layout = QHBoxLayout(shell)
@@ -357,6 +399,8 @@ class MainWindow(QMainWindow):
         self._root_stack.addWidget(shell)
 
     def _refresh_sidebar_user_chip(self, profile: AccountProfile) -> None:
+        if self._sb_avatar is None or self._sb_name is None or self._sb_email is None:
+            return
         initials = "".join(part[0].upper() for part in profile.full_name.split()[:2]) or "CK"
         self._sb_avatar.setText(initials)
         self._sb_name.setText(profile.full_name)
@@ -480,32 +524,39 @@ class MainWindow(QMainWindow):
             btn.style().polish(btn)
         self._refresh_nav_icons()
 
-        if key == "dashboard":
+        if key == "dashboard" and self._dashboard_view is not None:
             self._dashboard_view.refresh()
-        elif key == "all":
+        elif key == "all" and self._password_list_view is not None:
             self._password_list_view.set_mode(favorites_only=False)
-        elif key == "favorites":
+        elif key == "favorites" and self._password_list_view is not None:
             self._password_list_view.set_mode(favorites_only=True)
-        elif key == "categories":
+        elif key == "categories" and self._categories_view is not None:
             self._categories_view.refresh()
-        elif key == "security":
+        elif key == "security" and self._security_view is not None:
             self._security_view.refresh()
-        elif key == "account":
+        elif key == "account" and self._account_view is not None:
             self._account_view.refresh()
-        elif key == "settings":
+        elif key == "settings" and self._settings_view is not None:
             self._settings_view.refresh()
 
+        if self._pages is None or self._dashboard_view is None:
+            return
         widget = self._page_map.get(key, self._dashboard_view)
         self._pages.setCurrentWidget(widget)
 
     def open_add_password(self) -> None:
-        if self.auth is None or not self.auth.is_unlocked:
+        if (
+            self.auth is None
+            or not self.auth.is_unlocked
+            or self._password_form_view is None
+            or self._pages is None
+        ):
             return
         self._password_form_view.load_for_add()
         self._pages.setCurrentWidget(self._password_form_view)
 
     def open_edit_password(self, account_id: int) -> None:
-        if self.service is None:
+        if self.service is None or self._password_form_view is None or self._pages is None:
             return
         acc = self.service.get_account(account_id)
         self._password_form_view.load_for_edit(acc)
@@ -513,20 +564,24 @@ class MainWindow(QMainWindow):
 
     def _on_account_saved(self, account_id: int) -> None:
         self.navigate_to("all")
-        self._password_list_view.select_account(account_id)
+        if self._password_list_view is not None:
+            self._password_list_view.select_account(account_id)
         self._show_status("Login saved to your vault.")
 
     def _open_search_results(self, query: str) -> None:
         self.navigate_to("all")
-        self._password_list_view.set_mode(favorites_only=False, initial_query=query)
+        if self._password_list_view is not None:
+            self._password_list_view.set_mode(favorites_only=False, initial_query=query)
 
     def _open_account_in_list(self, account_id: int) -> None:
         self.navigate_to("all")
-        self._password_list_view.select_account(account_id)
+        if self._password_list_view is not None:
+            self._password_list_view.select_account(account_id)
 
     def _open_category_accounts(self, category_id: int) -> None:
         self.navigate_to("all")
-        self._password_list_view.set_mode(favorites_only=False, category_id=category_id)
+        if self._password_list_view is not None:
+            self._password_list_view.set_mode(favorites_only=False, category_id=category_id)
 
     def _on_backup_restored(self, master_password: str) -> None:
         if self.auth is None:
@@ -566,8 +621,10 @@ class MainWindow(QMainWindow):
     def _on_profile_updated(self, profile: AccountProfile) -> None:
         self._active_profile = profile
         self._refresh_sidebar_user_chip(profile)
-        self._dashboard_view.set_user_name(profile.full_name)
-        self._backup_view.set_account(profile)
+        if self._dashboard_view is not None:
+            self._dashboard_view.set_user_name(profile.full_name)
+        if self._backup_view is not None:
+            self._backup_view.set_account(profile)
 
     def _on_account_deleted(self) -> None:
         self.clipboard.shutdown()
@@ -577,10 +634,7 @@ class MainWindow(QMainWindow):
         self.auth = None
         self.service = None
         self._legacy_prompt_shown = False
-        if self._shell_widget is not None:
-            self._root_stack.removeWidget(self._shell_widget)
-            self._shell_widget.deleteLater()
-            self._shell_widget = None
+        self._dispose_unlocked_shell()
         self._route_initial_screen()
         self._show_status("Account and vault data permanently deleted.")
 
@@ -617,10 +671,7 @@ class MainWindow(QMainWindow):
         self.auth = None
         self.service = None
         self._legacy_prompt_shown = False
-        if self._shell_widget is not None:
-            self._root_stack.removeWidget(self._shell_widget)
-            self._shell_widget.deleteLater()
-            self._shell_widget = None
+        self._dispose_unlocked_shell()
         self._route_initial_screen()
         self._show_status("Signed out safely.")
 
@@ -633,6 +684,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._auto_lock_timer.stop()
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self._activity_filter)
+        self._activity_filter.detach()
+        self._dispose_unlocked_shell()
         self.clipboard.shutdown()
         if self.auth is not None:
             self.auth.lock(reason="exit")

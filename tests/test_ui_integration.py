@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication, QFileDialog
 import pytest
 from pytestqt.qtbot import QtBot
 
@@ -20,6 +21,14 @@ from tests.conftest import (
 )
 
 
+def _flush_qt_events() -> None:
+    """Process pending Qt events and deferred deletions cleanly."""
+    app = QApplication.instance()
+    if app is not None:
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+
+
 def test_full_gui_workflow_register_vault_crud_lock_signout_and_delete(
     qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -33,6 +42,7 @@ def test_full_gui_workflow_register_vault_crud_lock_signout_and_delete(
     )
     qtbot.addWidget(win)
     win.show()
+    _flush_qt_events()
 
     # 1. Starts on Welcome screen
     assert win._root_stack.currentWidget() is win._welcome_view
@@ -113,6 +123,7 @@ def test_full_gui_workflow_register_vault_crud_lock_signout_and_delete(
 
     # 10. Sign Out returns to AccountLoginView, then sign back in
     win.sign_out()
+    _flush_qt_events()
     assert win.auth is None
     assert win._root_stack.currentWidget() is win._account_login_view
 
@@ -128,7 +139,6 @@ def test_full_gui_workflow_register_vault_crud_lock_signout_and_delete(
     exported_backup = tmp_path / "deleted_account_backup.ckbak"
     assert win._active_profile is not None
     dlg = DeleteAccountDialog(win.accounts, win._active_profile, win.auth, win)
-    qtbot.addWidget(dlg)
 
     # Step 1: Option A (backup) is selected by default -> Continue disabled until backup succeeds
     assert dlg._radio_backup.isChecked()
@@ -154,11 +164,14 @@ def test_full_gui_workflow_register_vault_crud_lock_signout_and_delete(
     assert dlg._btn_delete_final.isEnabled()
     dlg._execute_deletion()
     assert dlg.account_deleted
+    dlg.close()
+    dlg.deleteLater()
 
     win._on_account_deleted()
     assert not win.accounts.has_accounts()
     assert win._root_stack.currentWidget() is win._welcome_view
     win.close()
+    _flush_qt_events()
 
     # Verify exported backup can be restored cleanly after account deletion
     restored_dir = tmp_path / "post_delete_restore"
@@ -184,6 +197,7 @@ def test_multiple_application_launches_on_same_account_and_vault(
     win1.auth.create_vault(STRONG_MASTER_PWD, STRONG_MASTER_PWD)
     win1.service.add_account(title="Docker", username="ops", password="Docker!Pass#1")
     win1.close()
+    _flush_qt_events()
 
     # Second launch opens on AccountLoginView, authenticates, then unlocks persisted vault
     win2 = MainWindow(data_dir=data_dir, clipboard=SecureClipboardManager(), kdf_params=TEST_ARGON2_PARAMS)
@@ -198,3 +212,4 @@ def test_multiple_application_launches_on_same_account_and_vault(
     assert win2.auth is not None and win2.auth.is_unlocked
     assert win2.service is not None and len(win2.service.list_accounts()) == 1
     win2.close()
+    _flush_qt_events()
