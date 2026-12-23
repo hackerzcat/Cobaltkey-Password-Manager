@@ -15,16 +15,13 @@
 2. Open the DMG and drag `CobaltKey.app` into `/Applications`.
 3. Unsigned builds may require right-clicking `CobaltKey.app` and choosing **Open** on first launch.
 
-### Linux (CI Build Recipe)
-1. Build on Linux or download `cobaltkey_1.0.0_amd64.deb` or `CobaltKey-1.0.0-linux-x86_64.tar.gz` (or `.AppImage` when `appimagetool` is installed).
-2. Install `.deb` on Debian/Ubuntu:
-   ```bash
-   sudo dpkg -i cobaltkey_1.0.0_amd64.deb
-   cobaltkey
-   ```
-3. Prerequisite system libraries for Qt 6 on Linux: `libegl1`, `libgl1`, `libxkbcommon-x11-0`, `libxcb-cursor0`.
+### Linux (Debian / Ubuntu / Linux Mint)
+1. Download **`cobaltkey_1.0.0_amd64.deb`** from GitHub Releases or `releases/linux/`.
+2. Double-click the downloaded `.deb` package and click **Install** in your graphical package installer (or install via terminal with `sudo apt install ./cobaltkey_1.0.0_amd64.deb`).
+3. Launch **CobaltKey** from your application menu (or run `cobaltkey`).
+4. To uninstall, remove **CobaltKey** through your Software/Package Manager or run `sudo apt remove cobaltkey`. Your encrypted local vaults and backups in `~/.local/share/.ckdata` are preserved.
 
-> **Platform Testing Note:** The Windows standalone installer and portable bundle are built and verified directly on Windows. macOS and Linux packaging scripts are configured for their respective platforms and automated via GitHub Actions, and should be tested on native macOS/Linux hosts before distributing.
+> **Platform Testing Note:** The Windows standalone installer and portable bundle are built and verified directly on Windows. macOS and Linux `.deb` packaging scripts are configured for their respective platforms and automated via GitHub Actions, and should be tested on native macOS/Linux hosts before distributing.
 
 ---
 
@@ -52,11 +49,12 @@ All intermediate PyInstaller build files are written to temporary directories an
   chmod +x macos_installer/build_dmg.sh
   ./macos_installer/build_dmg.sh
   ```
-- **Linux**:
+- **Linux (`.deb` package, developer/CI build)**:
   ```bash
   chmod +x linux_installer/build_linux.sh
   ./linux_installer/build_linux.sh
   ```
+  Outputs `releases/linux/cobaltkey_1.0.0_amd64.deb`.
 
 #### Production Protection Details
 - **AST Source Sanitization (`build_scripts/prepare_prod_src.py`):** Stages a clean copy of `src/` in a temporary directory, strips all docstrings, comments, `assert` statements, and `if __debug__:` blocks, and mangles module-private helper functions (`_ck_<hash>`) while preserving public APIs, Qt signals/slots, and `@dataclass` fields. Optional `--pyarmor` support is included if `pyarmor` is installed.

@@ -59,7 +59,7 @@ jobs:
           path: releases/macos/*
 
   build-linux:
-    name: Build Linux Standalone Tarball & DEB
+    name: Build Linux DEB Package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,20 +69,44 @@ jobs:
       - name: Install Qt/X11 & packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 xvfb dpkg-dev
+          sudo apt-get install -y \
+            libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xfixes0 xvfb dpkg-dev desktop-file-utils
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       - name: Run tests before packaging
         run: xvfb-run -a pytest -q
-      - name: Build Linux standalone & .deb
+      - name: Build Linux .deb package
         run: |
           chmod +x linux_installer/build_linux.sh
           ./linux_installer/build_linux.sh
+      - name: Validate & test .deb package installation
+        run: |
+          DEB_FILE="$(ls releases/linux/cobaltkey_*_amd64.deb)"
+          dpkg-deb --info "$DEB_FILE"
+          dpkg-deb --contents "$DEB_FILE"
+          desktop-file-validate linux_installer/cobaltkey.desktop
+          sudo apt-get install -y "./$DEB_FILE"
+          command -v cobaltkey
+          test -f /usr/share/applications/cobaltkey.desktop
+          test -f /usr/share/icons/hicolor/512x512/apps/cobaltkey.png
+          test -f /usr/share/pixmaps/cobaltkey.png
+          TMP_DATA="$(mktemp -d)"
+          COBALTKEY_DATA_DIR="$TMP_DATA" xvfb-run -a timeout 5s cobaltkey || [ $? -eq 124 ]
+          test -d "$TMP_DATA/.diag"
+          sudo apt-get remove -y cobaltkey
+          test ! -e /usr/bin/cobaltkey
+          test ! -e /opt/cobaltkey/CobaltKey
+          test ! -e /usr/share/applications/cobaltkey.desktop
+          test -d "$TMP_DATA/.diag"
+          rm -rf "$TMP_DATA"
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
           name: CobaltKey-Linux
-          path: releases/linux/*
+          path: releases/linux/*.deb
 
   release:
     name: Publish GitHub Release

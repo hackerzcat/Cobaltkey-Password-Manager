@@ -18,6 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+
 _PRESERVED_NAMES = frozenset(
     {
         "self",
@@ -173,12 +175,21 @@ def obfuscate_source_tree(src_dir: Path, out_dir: Path, *, use_pyarmor: bool = F
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Stage obfuscated production source tree.")
-    parser.add_argument("--src", type=Path, default=Path("src"), help="Source directory (default: src)")
+    parser.add_argument(
+        "--src",
+        type=Path,
+        default=ROOT / "src",
+        help="Source directory (default: <repo>/src)",
+    )
     parser.add_argument("--out", type=Path, required=True, help="Staging output root directory")
     parser.add_argument("--pyarmor", action="store_true", help="Also apply PyArmor if installed")
     args = parser.parse_args()
 
-    obfuscate_source_tree(args.src.resolve(), args.out.resolve(), use_pyarmor=args.pyarmor)
+    src_dir = args.src.resolve()
+    if not src_dir.is_dir():
+        raise FileNotFoundError(f"Source directory not found: {src_dir}")
+
+    obfuscate_source_tree(src_dir, args.out.resolve(), use_pyarmor=args.pyarmor)
     print(f"Staged obfuscated production source at {args.out.resolve() / 'src'}")
     return 0
 

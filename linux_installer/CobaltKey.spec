@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
 
-ROOT = Path(SPECPATH).resolve().parents[1]
+ROOT = Path(SPECPATH).resolve().parent
 SRC_ROOT = Path(os.environ.get("COBALTKEY_PROD_SRC", str(ROOT))).resolve()
 
 datas = []

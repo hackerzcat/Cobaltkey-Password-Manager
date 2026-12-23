@@ -62,32 +62,12 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 
 ### Linux Installation
 
-1. Download the `linux` folder.
-2. Extract it if necessary.
-3. Open a terminal in the downloaded folder and run the build script:
+1. Download `cobaltkey_1.0.0_amd64.deb`.
+2. Double-click the downloaded package.
+3. Click **Install**.
+4. Launch **CobaltKey** from the application menu (or run `cobaltkey` in a terminal).
 
-   ```bash
-   chmod +x build_linux.sh
-   ./build_linux.sh
-   ```
-
-4. Install or extract one of the generated packages in `releases/linux/`:
-   - **Debian / Ubuntu (`.deb`):**
-     ```bash
-     sudo dpkg -i releases/linux/cobaltkey_1.0.0_amd64.deb
-     ```
-   - **Standalone archive (`.tar.gz`):**
-     ```bash
-     tar -xzf releases/linux/CobaltKey-1.0.0-linux-x86_64.tar.gz
-     ```
-   - **AppImage (`.AppImage`, generated if `appimagetool` is installed):**
-     ```bash
-     chmod +x releases/linux/CobaltKey-1.0.0-x86_64.AppImage
-     ```
-5. Launch **CobaltKey**:
-   - **`.deb`:** run `cobaltkey` or open **CobaltKey** from your application menu.
-   - **`.tar.gz`:** run `./CobaltKey-Linux/CobaltKey`.
-   - **`.AppImage`:** run `./releases/linux/CobaltKey-1.0.0-x86_64.AppImage`.
+> Works on Ubuntu, Debian, Linux Mint, and other Debian-based distributions. No Python installation, virtual environment, or manual build steps are required.
 
 ---
 
@@ -135,6 +115,8 @@ CobaltKey exports an encrypted SQLCipher snapshot (never plaintext) and verifies
 
 - **Windows**: Open **Settings → Apps → Installed apps**, find **CobaltKey**, and click **Uninstall** (or run Uninstall from the CobaltKey Start Menu folder).
   - Uninstalling removes the application binaries and shortcuts while leaving your encrypted local data folder intact unless you remove it manually or delete your account inside the app first.
+- **Linux (`.deb`)**: Uninstall CobaltKey from your graphical Software/Package Manager, or run `sudo apt remove cobaltkey`.
+  - Uninstalling removes the application binaries, desktop launcher, and icons while preserving your personal encrypted vaults and backups in `~/.local/share/.ckdata`.
 
 ---
 
@@ -179,10 +161,10 @@ All build scripts keep intermediate PyInstaller work files in temporary director
 
 ```bash
 # macOS (outputs CobaltKey-1.0.0-macOS.dmg to releases/macos/)
-./installer/macos/build_dmg.sh
+./macos_installer/build_dmg.sh
 
-# Linux (outputs .deb, .tar.gz, and optional .AppImage to releases/linux/)
-./installer/linux/build_linux.sh
+# Linux developer/CI build (outputs cobaltkey_1.0.0_amd64.deb to releases/linux/)
+./linux_installer/build_linux.sh
 ```
 
 ---
