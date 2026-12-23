@@ -19,10 +19,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.core.authentication import VaultAuthManager
 from src.core.database import AccountRecord
 from src.core.exceptions import VaultError
 from src.core.password_manager import PasswordManagerService
-from src.ui.widgets import EmptyStateCard, make_card
+from src.ui.widgets import EmptyStateCard, MasterPasswordDialog, make_card
 from src.utils.clipboard import SecureClipboardManager
 from src.utils.security import analyze_password_strength
 
@@ -38,29 +39,27 @@ class PasswordListView(QWidget):
         self,
         service: PasswordManagerService,
         clipboard: SecureClipboardManager,
+        auth_manager: VaultAuthManager | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._service = service
         self._clipboard = clipboard
+        self._auth = auth_manager
         self._favorites_only = False
         self._accounts_by_id: dict[int, AccountRecord] = {}
         self._detail_revealed = False
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 20)
-        root.setSpacing(14)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
 
         # Header
         header = QHBoxLayout()
         self._title_lbl = QLabel("All Passwords")
         self._title_lbl.setObjectName("PageTitle")
-        btn_add = QPushButton("+ Add Login")
-        btn_add.setObjectName("PrimaryButton")
-        btn_add.clicked.connect(self.add_requested.emit)
         header.addWidget(self._title_lbl)
         header.addStretch()
-        header.addWidget(btn_add)
         root.addLayout(header)
 
         # Filter bar
@@ -99,6 +98,7 @@ class PasswordListView(QWidget):
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
         self._table.verticalHeader().setVisible(False)
+        self._table.verticalHeader().setDefaultSectionSize(40)
         hdr = self._table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -116,7 +116,18 @@ class PasswordListView(QWidget):
         )
         self._empty_state.action_clicked.connect(self._on_empty_action)
 
-        self._left_stack.addWidget(self._table)
+        self._table_page = QWidget()
+        table_page_layout = QVBoxLayout(self._table_page)
+        table_page_layout.setContentsMargins(0, 0, 0, 0)
+        table_page_layout.setSpacing(12)
+        table_page_layout.addWidget(self._table, 1)
+
+        self._btn_add = QPushButton("+ Add Login")
+        self._btn_add.setObjectName("PrimaryButton")
+        self._btn_add.clicked.connect(self.add_requested.emit)
+        table_page_layout.addWidget(self._btn_add, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        self._left_stack.addWidget(self._table_page)
         self._left_stack.addWidget(self._empty_state)
         body.addWidget(self._left_stack, 3)
 
@@ -150,7 +161,7 @@ class PasswordListView(QWidget):
         self._detail_user.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         self._detail_pwd = QLabel("••••••••••••")
-        self._detail_pwd.setStyleSheet("font-family: Consolas, monospace; font-size: 13px;")
+        self._detail_pwd.setObjectName("MonoText")
 
         self._detail_notes = QLabel("—")
         self._detail_notes.setObjectName("MutedText")
@@ -279,7 +290,7 @@ class PasswordListView(QWidget):
             self._table.setItem(row, 4, QTableWidgetItem(strength.label))
 
         if accounts:
-            self._left_stack.setCurrentWidget(self._table)
+            self._left_stack.setCurrentWidget(self._table_page)
             self._table.selectRow(0)
         else:
             self._update_empty_state(query=query.strip(), category_id=category_id)
@@ -411,6 +422,11 @@ class PasswordListView(QWidget):
         acc = self._selected_account()
         if acc is None:
             return
+        grant = MasterPasswordDialog.request_grant(
+            self, self._auth, f"permanently delete '{acc.title}'"
+        )
+        if grant is None:
+            return
         reply = QMessageBox.question(
             self,
             "Delete Login",
@@ -421,7 +437,7 @@ class PasswordListView(QWidget):
         if reply != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._service.delete_account(acc.id)
+            self._service.delete_account(acc.id, reauth_grant=grant)
             self._reload_table()
             self.status_message.emit(f"Deleted '{acc.title}'.")
         except VaultError as exc:

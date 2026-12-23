@@ -1,4 +1,4 @@
-"""Vault overview dashboard with health insights and friendly empty state."""
+"""Vault overview dashboard with health insights, empty state, and in-place password details."""
 
 from __future__ import annotations
 
@@ -12,31 +12,57 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QProgressBar,
     QPushButton,
+    QScrollArea,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from src.core.exceptions import VaultError
 from src.core.password_manager import PasswordManagerService
-from src.ui.widgets import EmptyStateCard, StatCard, make_card
+from src.ui.widgets import EmptyStateCard, PasswordDetailPanel, StatCard, make_card
+from src.utils.clipboard import SecureClipboardManager
 
 
 class DashboardView(QWidget):
-    """Overview screen — never displays plaintext passwords in previews."""
+    """Overview screen with in-place password details and edit handoff."""
 
     quick_add_requested = Signal()
     search_requested = Signal(str)
-    account_selected = Signal(int)
+    edit_requested = Signal(int)
+    status_message = Signal(str)
 
-    def __init__(self, service: PasswordManagerService, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        service: PasswordManagerService,
+        clipboard: SecureClipboardManager | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._service = service
+        self._clipboard = clipboard
         self._user_first_name = ""
+        self._selected_account_id: int | None = None
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 20)
-        root.setSpacing(16)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(28, 24, 28, 24)
+        outer.setSpacing(18)
 
-        # Header + Search + Quick Add
+        self._stack = QStackedWidget()
+        outer.addWidget(self._stack, 1)
+
+        self._overview_page = self._build_overview_page()
+        self._detail_page = self._build_detail_page()
+        self._stack.addWidget(self._overview_page)
+        self._stack.addWidget(self._detail_page)
+
+    def _build_overview_page(self) -> QWidget:
+        page = QWidget()
+        root = QVBoxLayout(page)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(18)
+
+        # Header + Search
         header = QHBoxLayout()
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
@@ -54,14 +80,9 @@ class DashboardView(QWidget):
             lambda: self.search_requested.emit(self._search_input.text())
         )
 
-        btn_add = QPushButton("+ Add Login")
-        btn_add.setObjectName("PrimaryButton")
-        btn_add.clicked.connect(self.quick_add_requested.emit)
-
         header.addLayout(title_box)
         header.addStretch()
         header.addWidget(self._search_input)
-        header.addWidget(btn_add)
         root.addLayout(header)
 
         # Stat Cards Row
@@ -110,9 +131,13 @@ class DashboardView(QWidget):
         self._empty_card.action_clicked.connect(self.quick_add_requested.emit)
         root.addWidget(self._empty_card, 1)
 
-        # Recent Lists Row
+        # Recent Lists Row + Add Login footer action
         self._lists_widget = QWidget()
-        lists_row = QHBoxLayout(self._lists_widget)
+        lists_outer = QVBoxLayout(self._lists_widget)
+        lists_outer.setContentsMargins(0, 0, 0, 0)
+        lists_outer.setSpacing(12)
+
+        lists_row = QHBoxLayout()
         lists_row.setContentsMargins(0, 0, 0, 0)
         lists_row.setSpacing(14)
 
@@ -120,7 +145,8 @@ class DashboardView(QWidget):
         added_lbl = QLabel("Recently Added")
         added_lbl.setObjectName("SectionTitle")
         self._added_list = QListWidget()
-        self._added_list.itemDoubleClicked.connect(self._on_item_activated)
+        self._added_list.itemClicked.connect(self._on_item_activated)
+        self._added_list.itemActivated.connect(self._on_item_activated)
         added_layout.addWidget(added_lbl)
         added_layout.addWidget(self._added_list)
 
@@ -128,13 +154,43 @@ class DashboardView(QWidget):
         mod_lbl = QLabel("Recently Updated")
         mod_lbl.setObjectName("SectionTitle")
         self._modified_list = QListWidget()
-        self._modified_list.itemDoubleClicked.connect(self._on_item_activated)
+        self._modified_list.itemClicked.connect(self._on_item_activated)
+        self._modified_list.itemActivated.connect(self._on_item_activated)
         mod_layout.addWidget(mod_lbl)
         mod_layout.addWidget(self._modified_list)
 
         lists_row.addWidget(added_card, 1)
         lists_row.addWidget(mod_card, 1)
+
+        self._btn_add = QPushButton("+ Add Login")
+        self._btn_add.setObjectName("PrimaryButton")
+        self._btn_add.clicked.connect(self.quick_add_requested.emit)
+
+        lists_outer.addLayout(lists_row, 1)
+        lists_outer.addWidget(self._btn_add, alignment=Qt.AlignmentFlag.AlignLeft)
         root.addWidget(self._lists_widget, 1)
+        return page
+
+    def _build_detail_page(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        container = QWidget()
+        container.setObjectName("ScrollContainer")
+        scroll.setWidget(container)
+
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        self._detail_panel = PasswordDetailPanel(
+            back_label="Back to Overview",
+            allow_edit=True,
+        )
+        self._detail_panel.back_requested.connect(self.reset_to_overview)
+        self._detail_panel.edit_requested.connect(self._on_edit_clicked)
+        self._detail_panel.copy_username_requested.connect(self._copy_username)
+        self._detail_panel.copy_password_requested.connect(self._copy_password)
+        layout.addWidget(self._detail_panel)
+        return scroll
 
     def set_user_name(self, full_name: str) -> None:
         first = full_name.strip().split()[0] if full_name.strip() else ""
@@ -143,6 +199,24 @@ class DashboardView(QWidget):
             self._title_lbl.setText(f"Welcome back, {first}")
         else:
             self._title_lbl.setText("Vault Overview")
+
+    def reset_to_overview(self) -> None:
+        """Return to the Overview list and clear transient detail state."""
+        self._selected_account_id = None
+        self._detail_panel.clear()
+        self._stack.setCurrentWidget(self._overview_page)
+        self.refresh()
+
+    def show_account_details(self, account_id: int) -> None:
+        """Load and display the given password's details inside Overview."""
+        try:
+            acc = self._service.get_account(account_id)
+        except VaultError:
+            self.reset_to_overview()
+            return
+        self._selected_account_id = acc.id
+        self._detail_panel.set_account(acc)
+        self._stack.setCurrentWidget(self._detail_page)
 
     def refresh(self) -> None:
         summary = self._service.get_dashboard_summary()
@@ -197,7 +271,37 @@ class DashboardView(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, acc.id)
             self._modified_list.addItem(item)
 
+        if self._stack.currentWidget() is self._detail_page and self._selected_account_id is not None:
+            try:
+                acc = self._service.get_account(self._selected_account_id)
+                self._detail_panel.set_account(acc)
+            except VaultError:
+                self.reset_to_overview()
+
     def _on_item_activated(self, item: QListWidgetItem) -> None:
         account_id = item.data(Qt.ItemDataRole.UserRole)
         if isinstance(account_id, int):
-            self.account_selected.emit(account_id)
+            self.show_account_details(account_id)
+
+    def _on_edit_clicked(self) -> None:
+        if self._selected_account_id is not None:
+            self.edit_requested.emit(self._selected_account_id)
+
+    def _copy_username(self, username: str) -> None:
+        if self._clipboard is None:
+            return
+        self._clipboard.copy(username, is_secret=False)
+        self.status_message.emit("Username copied to clipboard.")
+
+    def _copy_password(self, password: str) -> None:
+        if self._clipboard is None:
+            return
+        settings = self._service.get_settings()
+        self._clipboard.copy(
+            password,
+            is_secret=True,
+            clear_after_seconds=settings.clipboard_clear_seconds,
+        )
+        self.status_message.emit(
+            f"Password copied — clears automatically in {settings.clipboard_clear_seconds}s."
+        )

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.core.authentication import ReauthGrant
 from src.core.database import AccountRecord
 from src.core.exceptions import VaultError
 from src.core.password_generator import GeneratorOptions, generate_password
@@ -33,10 +34,11 @@ class PasswordFormView(QWidget):
         super().__init__(parent)
         self._service = service
         self._editing_account_id: int | None = None
+        self._reauth_grant: ReauthGrant | None = None
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 20)
-        root.setSpacing(14)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
 
         self._title_lbl = QLabel("Add New Login")
         self._title_lbl.setObjectName("PageTitle")
@@ -80,7 +82,7 @@ class PasswordFormView(QWidget):
         self._notes_input.setMaximumHeight(110)
 
         self._error_lbl = QLabel("")
-        self._error_lbl.setStyleSheet("color: #EF4444; font-weight: 600;")
+        self._error_lbl.setObjectName("ErrorLabel")
         self._error_lbl.setWordWrap(True)
         self._error_lbl.hide()
 
@@ -113,6 +115,7 @@ class PasswordFormView(QWidget):
 
     def load_for_add(self) -> None:
         self._editing_account_id = None
+        self._reauth_grant = None
         self._title_lbl.setText("Add New Login")
         self._sub_lbl.setText("Store a new website or app login in your vault.")
         self._btn_save.setText("Save Login")
@@ -128,8 +131,11 @@ class PasswordFormView(QWidget):
         self._strength.update_password("")
         self._title_input.setFocus()
 
-    def load_for_edit(self, account: AccountRecord) -> None:
+    def load_for_edit(
+        self, account: AccountRecord, reauth_grant: ReauthGrant | None = None
+    ) -> None:
         self._editing_account_id = account.id
+        self._reauth_grant = reauth_grant
         self._title_lbl.setText(f"Edit Login: {account.title}")
         self._sub_lbl.setText("Update the saved credentials or notes for this login.")
         self._btn_save.setText("Save Changes")
@@ -177,7 +183,12 @@ class PasswordFormView(QWidget):
             if self._editing_account_id is None:
                 acc = self._service.add_account(**kwargs)
             else:
-                acc = self._service.update_account(self._editing_account_id, **kwargs)
+                acc = self._service.update_account(
+                    self._editing_account_id,
+                    reauth_grant=self._reauth_grant,
+                    **kwargs,
+                )
+                self._reauth_grant = None
             self._password_input.clear()
             self.saved.emit(acc.id)
         except VaultError as exc:

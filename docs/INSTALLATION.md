@@ -39,21 +39,28 @@ pytest -v
 python -m src.main
 ```
 
-### Clean Release Packaging
+### Clean Release Packaging & Production Obfuscation
 
-All intermediate PyInstaller build files are written to temporary directories and deleted automatically when packaging finishes. Finished installers are placed exclusively in `releases/`:
+All intermediate PyInstaller build files are written to temporary directories and deleted automatically when packaging finishes. Finished bundles/installers are placed in `releases/` or `dist/production/`:
 
-- **Windows** (requires Inno Setup 6 or 7 for the setup wizard):
+- **Windows Production Build (obfuscated & verified)**:
   ```powershell
-  .\.venv\Scripts\python.exe installer\build_release.py
+  .\.venv\Scripts\python.exe build_scripts\build_production.py --out releases\windows
   ```
 - **macOS**:
   ```bash
-  chmod +x installer/macos/build_dmg.sh
-  ./installer/macos/build_dmg.sh
+  chmod +x macos_installer/build_dmg.sh
+  ./macos_installer/build_dmg.sh
   ```
 - **Linux**:
   ```bash
-  chmod +x installer/linux/build_linux.sh
-  ./installer/linux/build_linux.sh
+  chmod +x linux_installer/build_linux.sh
+  ./linux_installer/build_linux.sh
   ```
+
+#### Production Protection Details
+- **AST Source Sanitization (`build_scripts/prepare_prod_src.py`):** Stages a clean copy of `src/` in a temporary directory, strips all docstrings, comments, `assert` statements, and `if __debug__:` blocks, and mangles module-private helper functions (`_ck_<hash>`) while preserving public APIs, Qt signals/slots, and `@dataclass` fields. Optional `--pyarmor` support is included if `pyarmor` is installed.
+- **Bytecode-Only Optimization (`PYTHONOPTIMIZE=2`, `optimize=2`):** PyInstaller compiles all application modules into optimized `.pyc` bytecode inside the encrypted/compressed `PYZ` archive (`noarchive=False`) with zero `.py` source files in the output bundle.
+- **Artifact & Symbol Exclusion:** `tests/`, `docs/`, `.git/`, `pytest`, `pytestqt`, `PyInstaller`, `unittest`, `pdb`, `doctest`, and `pydoc` are excluded from production builds; `strip=True` is enabled on macOS and Linux specs.
+- **Verification:** `build_scripts/build_production.py` automatically runs `verify_production_bundle()` to confirm zero project `.py` files or dev/test directories exist in the output.
+- **Limitations:** Obfuscation raises the effort required for casual reverse engineering and inspection; it is **not** encryption and is never relied upon to protect user passwords or keys (which are protected by Argon2id and SQLCipher 4).

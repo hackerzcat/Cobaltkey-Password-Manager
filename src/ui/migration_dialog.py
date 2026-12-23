@@ -42,7 +42,8 @@ class MigrationDialog(QDialog):
         self.setMinimumWidth(480)
 
         layout = QVBoxLayout(self)
-        layout.setSpacing(12)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
 
         info = QLabel(
             "Import saved logins from an older `passwords.db` file into your CobaltKey vault.\n\n"

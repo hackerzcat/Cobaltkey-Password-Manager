@@ -160,7 +160,7 @@ class RegisterAccountView(QWidget):
         self._confirm_input.input.returnPressed.connect(self._submit)
 
         self._error_lbl = QLabel("")
-        self._error_lbl.setStyleSheet("color: #EF4444; font-weight: 600;")
+        self._error_lbl.setObjectName("ErrorLabel")
         self._error_lbl.setWordWrap(True)
         self._error_lbl.hide()
 
@@ -230,7 +230,7 @@ class RegisterAccountView(QWidget):
             (self._rule_match, bool(pwd) and pwd == confirm),
         ]
         for lbl, passed in pairs:
-            color = "#10B981" if passed else "#8B9BB4"
+            color = "#30D158" if passed else "#98989D"
             lbl.setStyleSheet(f"color: {color}; font-size: 12px;")
 
     def _submit(self) -> None:
@@ -297,7 +297,7 @@ class AccountLoginView(QWidget):
         self._pwd_input.input.returnPressed.connect(self._attempt_sign_in)
 
         self._error_lbl = QLabel("")
-        self._error_lbl.setStyleSheet("color: #EF4444; font-weight: 600;")
+        self._error_lbl.setObjectName("ErrorLabel")
         self._error_lbl.setWordWrap(True)
         self._error_lbl.hide()
 
@@ -437,7 +437,7 @@ class CreateMasterView(QWidget):
         ]
 
         self._error_lbl = QLabel("")
-        self._error_lbl.setStyleSheet("color: #EF4444; font-weight: 600;")
+        self._error_lbl.setObjectName("ErrorLabel")
         self._error_lbl.setWordWrap(True)
         self._error_lbl.hide()
 
@@ -493,7 +493,7 @@ class CreateMasterView(QWidget):
             (self._rule_match, bool(pwd) and pwd == confirm),
         ]
         for lbl, passed in pairs:
-            color = "#10B981" if passed else "#8B9BB4"
+            color = "#30D158" if passed else "#98989D"
             lbl.setStyleSheet(f"color: {color}; font-size: 12px;")
 
     def _submit(self) -> None:
@@ -552,7 +552,7 @@ class UnlockVaultView(QWidget):
         self._pwd_input.input.returnPressed.connect(self._attempt_unlock)
 
         self._error_lbl = QLabel("")
-        self._error_lbl.setStyleSheet("color: #EF4444; font-weight: 600;")
+        self._error_lbl.setObjectName("ErrorLabel")
         self._error_lbl.setWordWrap(True)
         self._error_lbl.hide()
 
@@ -695,7 +695,7 @@ class RestoreBackupDialog(QDialog):
         m_layout.addWidget(self._confirm_master)
 
         self._error_lbl = QLabel("")
-        self._error_lbl.setStyleSheet("color: #EF4444; font-weight: 600;")
+        self._error_lbl.setObjectName("ErrorLabel")
         self._error_lbl.setWordWrap(True)
         self._error_lbl.hide()
 

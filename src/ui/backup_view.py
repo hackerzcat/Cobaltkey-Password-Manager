@@ -24,6 +24,7 @@ from src.core.exceptions import VaultError
 from src.ui.login import RestoreBackupDialog
 from src.ui.widgets import BannerBox, SecretLineEdit, make_card
 from src.utils.paths import get_default_backup_dir
+from src.utils.security import ensure_secure_directory
 
 
 class BackupView(QWidget):
@@ -44,8 +45,8 @@ class BackupView(QWidget):
         self._profile: AccountProfile | None = None
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 20)
-        root.setSpacing(14)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
 
         title = QLabel("Backup & Recovery")
         title.setObjectName("PageTitle")
@@ -146,10 +147,9 @@ class BackupView(QWidget):
                 QMessageBox.critical(self, "Verification Error", str(exc))
                 return
 
-        default_dir = get_default_backup_dir(self._auth.data_dir)
-        default_dir.mkdir(parents=True, exist_ok=True)
+        default_dir = ensure_secure_directory(get_default_backup_dir(self._auth.data_dir))
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        default_file = default_dir / f"CobaltKey_Backup_{stamp}.ckbak"
+        default_file = default_dir / f"CK_Archive_{stamp}.ckbak"
 
         file_path, _ = QFileDialog.getSaveFileName(
             self,

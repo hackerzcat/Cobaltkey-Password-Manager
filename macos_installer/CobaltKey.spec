@@ -1,10 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec for macOS CobaltKey.app bundle."""
 
+import os
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
 
 ROOT = Path(SPECPATH).resolve().parents[1]
+SRC_ROOT = Path(os.environ.get("COBALTKEY_PROD_SRC", str(ROOT))).resolve()
 
 datas = []
 binaries = []
@@ -35,16 +37,21 @@ excludes = [
     "pytest",
     "pytestqt",
     "PyInstaller",
+    "unittest",
+    "pdb",
+    "doctest",
+    "pydoc",
 ]
 
 a = Analysis(
-    [str(ROOT / "src" / "main.py")],
-    pathex=[str(ROOT)],
+    [str(SRC_ROOT / "src" / "main.py")],
+    pathex=[str(SRC_ROOT)],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=excludes,
     noarchive=False,
+    optimize=2,
 )
 
 pyz = PYZ(a.pure)
@@ -56,7 +63,7 @@ exe = EXE(
     exclude_binaries=True,
     name="CobaltKey",
     debug=False,
-    strip=False,
+    strip=True,
     upx=False,
     console=False,
 )
@@ -65,7 +72,7 @@ coll = COLLECT(
     exe,
     a.binaries,
     a.datas,
-    strip=False,
+    strip=True,
     upx=False,
     name="CobaltKey",
 )

@@ -28,9 +28,15 @@ from src.core.accounts import AccountManager, AccountProfile
 from src.core.authentication import VaultAuthManager
 from src.core.backup import BackupInfo, create_encrypted_backup
 from src.core.exceptions import VaultError
-from src.ui.widgets import BannerBox, PasswordStrengthMeter, SecretLineEdit, make_card
+from src.ui.widgets import (
+    BannerBox,
+    MasterPasswordDialog,
+    PasswordStrengthMeter,
+    SecretLineEdit,
+    make_card,
+)
 from src.utils.paths import get_default_backup_dir
-from src.utils.security import ACCOUNT_PASSWORD_MIN_LENGTH
+from src.utils.security import ACCOUNT_PASSWORD_MIN_LENGTH, ensure_secure_directory
 
 
 class DeleteAccountDialog(QDialog):
@@ -133,7 +139,7 @@ class DeleteAccountDialog(QDialog):
         self._backup_status.hide()
 
         self._backup_error = QLabel("")
-        self._backup_error.setStyleSheet("color: #EF4444; font-weight: 600;")
+        self._backup_error.setObjectName("ErrorLabel")
         self._backup_error.setWordWrap(True)
         self._backup_error.hide()
 
@@ -194,7 +200,7 @@ class DeleteAccountDialog(QDialog):
         self._confirm_text.textChanged.connect(self._on_confirm_text_changed)
 
         self._step2_error = QLabel("")
-        self._step2_error.setStyleSheet("color: #EF4444; font-weight: 600;")
+        self._step2_error.setObjectName("ErrorLabel")
         self._step2_error.setWordWrap(True)
         self._step2_error.hide()
 
@@ -271,10 +277,9 @@ class DeleteAccountDialog(QDialog):
                 self._backup_error.show()
                 return
 
-        default_dir = get_default_backup_dir(self._auth.data_dir)
-        default_dir.mkdir(parents=True, exist_ok=True)
+        default_dir = ensure_secure_directory(get_default_backup_dir(self._auth.data_dir))
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        default_file = default_dir / f"CobaltKey_Backup_{stamp}.ckbak"
+        default_file = default_dir / f"CK_Archive_{stamp}.ckbak"
 
         file_path, _ = QFileDialog.getSaveFileName(
             self,
@@ -401,10 +406,11 @@ class AccountSettingsView(QWidget):
         outer.addWidget(scroll)
 
         container = QWidget()
+        container.setObjectName("ScrollContainer")
         scroll.setWidget(container)
         root = QVBoxLayout(container)
-        root.setContentsMargins(24, 20, 24, 24)
-        root.setSpacing(14)
+        root.setContentsMargins(28, 24, 28, 28)
+        root.setSpacing(16)
 
         title = QLabel("Account Settings")
         title.setObjectName("PageTitle")
@@ -540,11 +546,20 @@ class AccountSettingsView(QWidget):
     def _save_profile(self) -> None:
         if self._current_profile is None:
             return
+        grant = None
+        if self._auth.vault_exists() and self._auth.is_unlocked:
+            grant = MasterPasswordDialog.request_grant(
+                self, self._auth, "save changes to your account profile"
+            )
+            if grant is None:
+                return
         try:
             updated = self._accounts.update_profile(
                 self._current_profile.account_id,
                 self._name_input.text(),
                 self._email_input.text(),
+                vault_auth=self._auth,
+                reauth_grant=grant,
             )
             self._current_profile = updated
             self.refresh()
@@ -582,6 +597,12 @@ class AccountSettingsView(QWidget):
     def _open_delete_wizard(self) -> None:
         if self._current_profile is None:
             return
+        if self._auth.vault_exists() and self._auth.is_unlocked:
+            grant = MasterPasswordDialog.request_grant(
+                self, self._auth, f"delete account '{self._current_profile.email}'"
+            )
+            if grant is None:
+                return
         dlg = DeleteAccountDialog(self._accounts, self._current_profile, self._auth, self)
         dlg.exec()
         if dlg.account_deleted:

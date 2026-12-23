@@ -48,6 +48,7 @@ from src.utils.paths import get_vault_db_path, get_vault_meta_path
 from src.utils.security import (
     ensure_secure_directory,
     restrict_path_permissions,
+    secure_delete_file,
     validate_master_password,
     zero_bytearray,
 )
@@ -138,8 +139,8 @@ def create_encrypted_backup(
     backup_verifier = create_password_verifier(backup_password, kdf_params)
     backup_key = derive_database_key(backup_password, backup_kdf_salt, kdf_params)
 
-    with tempfile.TemporaryDirectory(prefix="cobaltkey_bak_") as tmp_dir:
-        tmp_root = Path(tmp_dir)
+    with tempfile.TemporaryDirectory(prefix=".ck_bak_") as tmp_dir:
+        tmp_root = ensure_secure_directory(Path(tmp_dir))
         exported_db_path = tmp_root / DB_ENTRY
         staging_zip_path = dest.parent / f".{dest.name}.tmp"
 
@@ -215,6 +216,7 @@ def create_encrypted_backup(
             raise BackupError(f"Could not create encrypted backup: {exc}") from exc
         finally:
             zero_bytearray(backup_key)
+            secure_delete_file(exported_db_path)
 
 
 def inspect_backup(backup_path: Path) -> BackupInfo:
@@ -324,8 +326,9 @@ def restore_encrypted_backup(
 
     backup_key = derive_database_key(backup_password, info.kdf_salt, info.kdf_params)
     master_key: bytearray | None = None
-    with tempfile.TemporaryDirectory(prefix="cobaltkey_restore_") as tmp_dir:
-        staged_db = Path(tmp_dir) / DB_ENTRY
+    with tempfile.TemporaryDirectory(prefix=".ck_rst_") as tmp_dir:
+        tmp_root = ensure_secure_directory(Path(tmp_dir))
+        staged_db = tmp_root / DB_ENTRY
         try:
             with zipfile.ZipFile(backup_path, mode="r") as zf:
                 staged_db.write_bytes(zf.read(DB_ENTRY))
@@ -395,3 +398,4 @@ def restore_encrypted_backup(
         finally:
             zero_bytearray(backup_key)
             zero_bytearray(master_key)
+            secure_delete_file(staged_db)

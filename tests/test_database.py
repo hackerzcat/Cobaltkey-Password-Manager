@@ -7,8 +7,9 @@ from pathlib import Path
 import pytest
 
 from src.core.authentication import VaultAuthManager
-from src.core.exceptions import RecordNotFoundError, ValidationError
+from src.core.exceptions import AuthenticationError, RecordNotFoundError, ValidationError
 from src.core.password_manager import PasswordManagerService
+from tests.conftest import STRONG_MASTER_PWD
 
 
 def test_account_crud_search_and_category_filtering(
@@ -44,6 +45,17 @@ def test_account_crud_search_and_category_filtering(
     assert svc.list_accounts(query="github")[0].id == a1.id
     assert svc.list_accounts(query="2FA enabled")[0].id == a1.id
 
+    # Direct unverified update/delete must be rejected
+    with pytest.raises(AuthenticationError):
+        svc.update_account(
+            a2.id,
+            title="Bypass Attempt",
+            username="alice.work",
+            password="Jira!Password123",
+        )
+    with pytest.raises(AuthenticationError):
+        svc.delete_account(a1.id)
+
     updated = svc.update_account(
         a2.id,
         title="Work Jira Prod",
@@ -54,12 +66,13 @@ def test_account_crud_search_and_category_filtering(
         notes="Updated note",
         category_id=work_cat,
         is_favorite=True,
+        master_password=STRONG_MASTER_PWD,
     )
     assert updated.title == "Work Jira Prod"
     assert updated.password == "NewJira!Password456"
     assert updated.is_favorite is True
 
-    svc.delete_account(a1.id)
+    svc.delete_account(a1.id, master_password=STRONG_MASTER_PWD)
     with pytest.raises(RecordNotFoundError):
         svc.get_account(a1.id)
 

@@ -6,7 +6,7 @@ import logging
 from collections import Counter
 from dataclasses import dataclass
 
-from src.core.authentication import VaultAuthManager
+from src.core.authentication import ReauthGrant, VaultAuthManager
 from src.core.database import AccountRecord, CategoryRecord
 from src.core.exceptions import ValidationError
 from src.utils.security import analyze_password_strength
@@ -121,7 +121,10 @@ class PasswordManagerService:
         notes: str = "",
         category_id: int | None = None,
         is_favorite: bool = False,
+        reauth_grant: ReauthGrant | None = None,
+        master_password: str | None = None,
     ) -> AccountRecord:
+        self._auth.require_reauth(reauth_grant=reauth_grant, master_password=master_password)
         db = self._auth.get_database()
         clean_title, clean_site_name, clean_url, clean_user, clean_notes = self._validate_account_fields(
             title=title,
@@ -152,7 +155,14 @@ class PasswordManagerService:
         db.set_favorite(account_id, not acc.is_favorite)
         return db.get_account(account_id)
 
-    def delete_account(self, account_id: int) -> None:
+    def delete_account(
+        self,
+        account_id: int,
+        *,
+        reauth_grant: ReauthGrant | None = None,
+        master_password: str | None = None,
+    ) -> None:
+        self._auth.require_reauth(reauth_grant=reauth_grant, master_password=master_password)
         db = self._auth.get_database()
         db.delete_account(account_id)
         db.record_audit_event("ACCOUNT_DELETED", f"Deleted account id={account_id}")

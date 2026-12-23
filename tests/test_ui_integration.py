@@ -185,6 +185,95 @@ def test_full_gui_workflow_register_vault_crud_lock_signout_and_delete(
     assert res.restored_accounts == 1
 
 
+def test_master_password_verification_for_edit_and_delete(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtWidgets import QDialog, QMessageBox
+    from src.core.exceptions import AuthenticationError
+    from src.ui.widgets import MasterPasswordDialog
+
+    data_dir = tmp_path / "reauth_ui"
+    win = MainWindow(
+        data_dir=data_dir,
+        clipboard=SecureClipboardManager(backend=InMemoryClipboardBackend()),
+        kdf_params=TEST_ARGON2_PARAMS,
+    )
+    qtbot.addWidget(win)
+    profile = win.accounts.register_account(
+        "Reauth User", "reauth@example.com", STRONG_ACCOUNT_PWD, STRONG_ACCOUNT_PWD
+    )
+    win._on_account_authenticated(profile)
+    assert win.auth is not None and win.service is not None
+    win.auth.create_vault(STRONG_MASTER_PWD, STRONG_MASTER_PWD)
+    win._on_vault_unlocked()
+
+    acc = win.service.add_account(
+        title="Cloud", username="reauth@example.com", password="Cloud!Secret#1"
+    )
+    win.navigate_to("all")
+    _flush_qt_events()
+
+    # 1. Wrong password in MasterPasswordDialog -> blocks, shows error, clears input, allows retry
+    dlg = MasterPasswordDialog(win.auth, action_description="edit 'Cloud'", parent=win)
+    dlg.show()
+    dlg._pwd_input.setText("Wrong!Master#1")
+    dlg._verify()
+    assert dlg.reauth_grant is None
+    assert dlg._error_lbl.isVisible()
+    assert dlg._pwd_input.text() == ""
+
+    # Retry with correct password -> issues grant
+    dlg._pwd_input.setText(STRONG_MASTER_PWD)
+    dlg._verify()
+    assert dlg.reauth_grant is not None
+    assert dlg._pwd_input.text() == ""
+    dlg.close()
+    dlg.deleteLater()
+
+    # 2. Cancel during Edit -> does NOT open PasswordFormView
+    monkeypatch.setattr(MasterPasswordDialog, "request_grant", classmethod(lambda cls, *a, **kw: None))
+    win.open_edit_password(acc.id)
+    assert win._pages.currentWidget() is win._password_list_view
+
+    # 3. Direct save without grant cannot bypass verification
+    win._password_form_view._editing_account_id = acc.id
+    win._password_form_view._reauth_grant = None
+    with pytest.raises(AuthenticationError):
+        win.service.update_account(
+            acc.id, title="Bypass", username="reauth@example.com", password="Cloud!Secret#1"
+        )
+
+    # 4. Authorized Edit succeeds and persists
+    monkeypatch.setattr(
+        MasterPasswordDialog,
+        "request_grant",
+        classmethod(lambda cls, parent, auth, desc: auth.authorize_sensitive_action(STRONG_MASTER_PWD)),
+    )
+    win.open_edit_password(acc.id)
+    assert win._pages.currentWidget() is win._password_form_view
+    win._password_form_view._title_input.setText("Cloud Updated")
+    win._password_form_view._save()
+    assert win.service.get_account(acc.id).title == "Cloud Updated"
+
+    # 5. Cancel during Delete -> does NOT delete
+    monkeypatch.setattr(MasterPasswordDialog, "request_grant", classmethod(lambda cls, *a, **kw: None))
+    win._password_list_view._delete_selected()
+    assert len(win.service.list_accounts()) == 1
+
+    # 6. Authorized Delete + QMessageBox.Yes -> deletes account
+    monkeypatch.setattr(
+        MasterPasswordDialog,
+        "request_grant",
+        classmethod(lambda cls, parent, auth, desc: auth.authorize_sensitive_action(STRONG_MASTER_PWD)),
+    )
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **kw: QMessageBox.StandardButton.Yes)
+    win._password_list_view._delete_selected()
+    assert len(win.service.list_accounts()) == 0
+
+    win.close()
+    _flush_qt_events()
+
+
 def test_multiple_application_launches_on_same_account_and_vault(
     qtbot: QtBot, tmp_path: Path
 ) -> None:

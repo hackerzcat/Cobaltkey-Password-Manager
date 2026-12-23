@@ -49,8 +49,8 @@ class SecurityView(QWidget):
         self._service = service
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 20)
-        root.setSpacing(14)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
 
         title = QLabel("Security")
         title.setObjectName("PageTitle")

@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from src.core.authentication import VaultAuthManager, load_metadata
+from src.core.authentication import ReauthGrant, VaultAuthManager, load_metadata
 from src.core.encryption import (
     Argon2Params,
     create_password_verifier,
@@ -47,6 +47,7 @@ from src.utils.security import (
     ensure_secure_directory,
     restrict_path_permissions,
     secure_delete_directory,
+    secure_delete_file,
     validate_account_password,
     validate_email_address,
     validate_full_name,
@@ -342,8 +343,19 @@ class AccountManager:
                 "Keeping them separate protects your saved logins even if your sign-in password is exposed."
             )
 
-    def update_profile(self, account_id: str, full_name: str, email: str) -> AccountProfile:
+    def update_profile(
+        self,
+        account_id: str,
+        full_name: str,
+        email: str,
+        *,
+        vault_auth: VaultAuthManager | None = None,
+        reauth_grant: ReauthGrant | None = None,
+        master_password: str | None = None,
+    ) -> AccountProfile:
         """Update an account's display name or email address."""
+        if vault_auth is not None and vault_auth.vault_exists():
+            vault_auth.require_reauth(reauth_grant=reauth_grant, master_password=master_password)
         ok_name, clean_name, name_err = validate_full_name(full_name)
         if not ok_name:
             raise ValidationError(name_err)
@@ -436,8 +448,8 @@ class AccountManager:
         restrict_path_permissions(target_db, is_dir=False)
         restrict_path_permissions(target_meta, is_dir=False)
 
-        src_db.unlink(missing_ok=True)
-        src_meta.unlink(missing_ok=True)
+        secure_delete_file(src_db)
+        secure_delete_file(src_meta)
         logger.info("Linked standalone vault into account id=%s.", account_id)
 
     def delete_account(

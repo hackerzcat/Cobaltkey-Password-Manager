@@ -166,3 +166,48 @@ def test_missing_and_corrupted_metadata_and_db_handling(vault_dir: Path) -> None
     mgr.db_path.unlink()
     with pytest.raises(VaultCorruptedError):
         mgr.unlock_vault(STRONG_MASTER_PWD)
+
+
+def test_reauth_grant_single_use_and_bypass_prevention(
+    unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
+) -> None:
+    from src.core.authentication import ReauthGrant
+
+    auth, service = unlocked_vault
+    acc = service.add_account(title="Email", username="u@example.com", password="Mail!Password#1")
+
+    # Wrong master password must be rejected and not issue a grant
+    with pytest.raises(AuthenticationError):
+        auth.authorize_sensitive_action("Wrong!Master#Pwd")
+
+    # Forged grant must be rejected
+    with pytest.raises(AuthenticationError):
+        service.update_account(
+            acc.id,
+            title="Hacked",
+            username="u@example.com",
+            password="Mail!Password#1",
+            reauth_grant=ReauthGrant(token="forged-token"),
+        )
+
+    # Valid grant succeeds once and cannot be replayed
+    grant = auth.authorize_sensitive_action(STRONG_MASTER_PWD)
+    updated = service.update_account(
+        acc.id,
+        title="Email Work",
+        username="u@example.com",
+        password="Mail!Password#1",
+        reauth_grant=grant,
+    )
+    assert updated.title == "Email Work"
+
+    with pytest.raises(AuthenticationError):
+        service.delete_account(acc.id, reauth_grant=grant)
+
+    # Locking invalidates any unused grant
+    unused_grant = auth.authorize_sensitive_action(STRONG_MASTER_PWD)
+    auth.lock(reason="manual")
+    auth.unlock_vault(STRONG_MASTER_PWD)
+    with pytest.raises(AuthenticationError):
+        service.delete_account(acc.id, reauth_grant=unused_grant)
+    assert service.get_account(acc.id).title == "Email Work"

@@ -47,6 +47,7 @@ from src.ui.password_list import PasswordListView
 from src.ui.security_view import SecurityView
 from src.ui.settings import SettingsView
 from src.ui.themes import build_stylesheet, get_palette
+from src.ui.widgets import MasterPasswordDialog, fade_in_widget
 from src.utils.clipboard import QtClipboardBackend, SecureClipboardManager
 
 
@@ -99,6 +100,8 @@ class MainWindow(QMainWindow):
         )
         self._theme = "dark"
         self._current_nav_key = "dashboard"
+        self._form_return_target = "all"
+        self._form_return_account_id: int | None = None
         self._legacy_prompt_shown = False
 
         self.setWindowTitle(f"{__display_name__} v{__version__}")
@@ -159,6 +162,8 @@ class MainWindow(QMainWindow):
         self._nav_buttons: dict[str, QPushButton] = {}
         self._nav_icons: dict[str, str] = {}
         self._page_map: dict[str, QWidget] = {}
+        self._btn_lock: QPushButton | None = None
+        self._btn_sign_out: QPushButton | None = None
 
         status = QStatusBar()
         self.setStatusBar(status)
@@ -199,6 +204,8 @@ class MainWindow(QMainWindow):
         self._nav_buttons.clear()
         self._nav_icons.clear()
         self._page_map.clear()
+        self._btn_lock = None
+        self._btn_sign_out = None
         self._pages = None
         self._sb_avatar = None
         self._sb_name = None
@@ -268,7 +275,7 @@ class MainWindow(QMainWindow):
         uc_text = QVBoxLayout()
         uc_text.setSpacing(0)
         self._sb_name = QLabel(self._active_profile.full_name)
-        self._sb_name.setStyleSheet("font-weight: 600; font-size: 12px;")
+        self._sb_name.setObjectName("SidebarUserName")
         self._sb_email = QLabel(self._active_profile.email)
         self._sb_email.setObjectName("MutedText")
         uc_text.addWidget(self._sb_name)
@@ -281,51 +288,70 @@ class MainWindow(QMainWindow):
 
         self._nav_buttons = {}
         self._nav_icons = {}
-        nav_items = [
-            ("dashboard", "Overview", "dashboard"),
-            ("all", "All Passwords", "key"),
-            ("favorites", "Favorites", "star"),
-            ("categories", "Categories", "folder"),
-            ("generator", "Generator", "dice"),
-            ("backup", "Backup && Restore", "backup"),
-            ("security", "Security", "shield"),
-            ("account", "Account", "user"),
-            ("settings", "Preferences", "settings"),
-            ("about", "About", "info"),
+        nav_sections: list[tuple[str, list[tuple[str, str, str]]]] = [
+            (
+                "VAULT",
+                [
+                    ("dashboard", "Overview", "dashboard"),
+                    ("all", "All Passwords", "key"),
+                    ("favorites", "Favorites", "star"),
+                    ("categories", "Categories", "folder"),
+                ],
+            ),
+            (
+                "TOOLS",
+                [
+                    ("generator", "Generator", "dice"),
+                    ("backup", "Backup && Restore", "backup"),
+                    ("security", "Security", "shield"),
+                ],
+            ),
+            (
+                "SYSTEM",
+                [
+                    ("account", "Account", "user"),
+                    ("settings", "Preferences", "settings"),
+                    ("about", "About", "info"),
+                ],
+            ),
         ]
-        for key, label, icon_name in nav_items:
-            btn = QPushButton(f"  {label}")
-            btn.setObjectName("NavButton")
-            btn.setIcon(make_icon(icon_name, "#8B9BB4", 18))
-            btn.clicked.connect(lambda _=False, k=key: self.navigate_to(k))
-            sb_layout.addWidget(btn)
-            self._nav_buttons[key] = btn
-            self._nav_icons[key] = icon_name
+        for section_title, items in nav_sections:
+            sec_lbl = QLabel(section_title)
+            sec_lbl.setObjectName("SidebarSectionLabel")
+            sb_layout.addWidget(sec_lbl)
+            for key, label, icon_name in items:
+                btn = QPushButton(f"  {label}")
+                btn.setObjectName("NavButton")
+                btn.setIcon(make_icon(icon_name, "#98989D", 16))
+                btn.clicked.connect(lambda _=False, k=key: self.navigate_to(k))
+                sb_layout.addWidget(btn)
+                self._nav_buttons[key] = btn
+                self._nav_icons[key] = icon_name
 
         sb_layout.addStretch()
 
-        btn_lock = QPushButton("  Lock Vault")
-        btn_lock.setObjectName("SidebarActionButton")
-        btn_lock.setToolTip("Lock your vault (Ctrl+L)")
-        btn_lock.setIcon(make_icon("lock", "#3B82F6", 18))
-        btn_lock.clicked.connect(lambda: self.lock_vault("manual"))
+        self._btn_lock = QPushButton("  Lock Vault")
+        self._btn_lock.setObjectName("SidebarActionButton")
+        self._btn_lock.setToolTip("Lock your vault (Ctrl+L)")
+        self._btn_lock.setIcon(make_icon("lock", "#0A84FF", 16))
+        self._btn_lock.clicked.connect(lambda: self.lock_vault("manual"))
 
-        btn_sign_out = QPushButton("  Sign Out")
-        btn_sign_out.setObjectName("SidebarActionButton")
-        btn_sign_out.setToolTip("Lock vault and sign out of your account")
-        btn_sign_out.setIcon(make_icon("logout", "#EF4444", 18))
-        btn_sign_out.clicked.connect(self.sign_out)
+        self._btn_sign_out = QPushButton("  Sign Out")
+        self._btn_sign_out.setObjectName("SidebarActionButton")
+        self._btn_sign_out.setToolTip("Lock vault and sign out of your account")
+        self._btn_sign_out.setIcon(make_icon("logout", "#FF453A", 16))
+        self._btn_sign_out.clicked.connect(self.sign_out)
 
-        sb_layout.addWidget(btn_lock)
-        sb_layout.addWidget(btn_sign_out)
+        sb_layout.addWidget(self._btn_lock)
+        sb_layout.addWidget(self._btn_sign_out)
 
         # Pages Stack
         self._pages = QStackedWidget()
-        self._dashboard_view = DashboardView(self.service)
-        self._password_list_view = PasswordListView(self.service, self.clipboard)
+        self._dashboard_view = DashboardView(self.service, self.clipboard)
+        self._password_list_view = PasswordListView(self.service, self.clipboard, self.auth)
         self._password_form_view = PasswordFormView(self.service)
         self._generator_view = GeneratorView(self.clipboard)
-        self._categories_view = CategoriesView(self.service)
+        self._categories_view = CategoriesView(self.service, self.clipboard)
         self._backup_view = BackupView(self.accounts, self.auth)
         self._security_view = SecurityView(self.auth, self.service)
         self._account_view = AccountSettingsView(self.accounts, self.auth)
@@ -366,17 +392,19 @@ class MainWindow(QMainWindow):
         # Wire cross-view signals
         self._dashboard_view.quick_add_requested.connect(self.open_add_password)
         self._dashboard_view.search_requested.connect(self._open_search_results)
-        self._dashboard_view.account_selected.connect(self._open_account_in_list)
+        self._dashboard_view.edit_requested.connect(
+            lambda acc_id: self.open_edit_password(acc_id, return_to="dashboard")
+        )
+        self._dashboard_view.status_message.connect(self._show_status)
 
         self._password_list_view.add_requested.connect(self.open_add_password)
         self._password_list_view.edit_requested.connect(self.open_edit_password)
         self._password_list_view.status_message.connect(self._show_status)
 
         self._password_form_view.saved.connect(self._on_account_saved)
-        self._password_form_view.cancelled.connect(lambda: self.navigate_to("all"))
+        self._password_form_view.cancelled.connect(self._on_form_cancelled)
 
         self._generator_view.status_message.connect(self._show_status)
-        self._categories_view.category_selected.connect(self._open_category_accounts)
         self._categories_view.status_message.connect(self._show_status)
 
         self._security_view.migration_requested.connect(self.open_migration_dialog)
@@ -420,7 +448,11 @@ class MainWindow(QMainWindow):
         for nav_key, btn in self._nav_buttons.items():
             is_active = nav_key == self._current_nav_key
             icon_color = palette.accent if is_active else palette.sidebar_muted
-            btn.setIcon(make_icon(self._nav_icons[nav_key], icon_color, 18))
+            btn.setIcon(make_icon(self._nav_icons[nav_key], icon_color, 16))
+        if hasattr(self, "_btn_lock") and self._btn_lock is not None:
+            self._btn_lock.setIcon(make_icon("lock", palette.accent, 16))
+        if hasattr(self, "_btn_sign_out") and self._btn_sign_out is not None:
+            self._btn_sign_out.setIcon(make_icon("logout", palette.danger, 16))
 
     def _route_initial_screen(self) -> None:
         if self.accounts.has_accounts():
@@ -525,13 +557,13 @@ class MainWindow(QMainWindow):
         self._refresh_nav_icons()
 
         if key == "dashboard" and self._dashboard_view is not None:
-            self._dashboard_view.refresh()
+            self._dashboard_view.reset_to_overview()
         elif key == "all" and self._password_list_view is not None:
             self._password_list_view.set_mode(favorites_only=False)
         elif key == "favorites" and self._password_list_view is not None:
             self._password_list_view.set_mode(favorites_only=True)
         elif key == "categories" and self._categories_view is not None:
-            self._categories_view.refresh()
+            self._categories_view.reset_to_categories()
         elif key == "security" and self._security_view is not None:
             self._security_view.refresh()
         elif key == "account" and self._account_view is not None:
@@ -543,6 +575,7 @@ class MainWindow(QMainWindow):
             return
         widget = self._page_map.get(key, self._dashboard_view)
         self._pages.setCurrentWidget(widget)
+        fade_in_widget(widget)
 
     def open_add_password(self) -> None:
         if (
@@ -552,21 +585,56 @@ class MainWindow(QMainWindow):
             or self._pages is None
         ):
             return
+        self._form_return_target = "all"
+        self._form_return_account_id = None
         self._password_form_view.load_for_add()
         self._pages.setCurrentWidget(self._password_form_view)
 
-    def open_edit_password(self, account_id: int) -> None:
-        if self.service is None or self._password_form_view is None or self._pages is None:
+    def open_edit_password(self, account_id: int, return_to: str = "all") -> None:
+        if (
+            self.auth is None
+            or not self.auth.is_unlocked
+            or self.service is None
+            or self._password_form_view is None
+            or self._pages is None
+        ):
             return
         acc = self.service.get_account(account_id)
-        self._password_form_view.load_for_edit(acc)
+        grant = MasterPasswordDialog.request_grant(
+            self, self.auth, f"edit '{acc.title}'"
+        )
+        if grant is None:
+            return
+        self._form_return_target = return_to
+        self._form_return_account_id = account_id
+        self._password_form_view.load_for_edit(acc, reauth_grant=grant)
         self._pages.setCurrentWidget(self._password_form_view)
 
     def _on_account_saved(self, account_id: int) -> None:
-        self.navigate_to("all")
-        if self._password_list_view is not None:
-            self._password_list_view.select_account(account_id)
+        if self._form_return_target == "dashboard" and self._dashboard_view is not None:
+            self.navigate_to("dashboard")
+            self._dashboard_view.show_account_details(account_id)
+        else:
+            self.navigate_to("all")
+            if self._password_list_view is not None:
+                self._password_list_view.select_account(account_id)
+        self._form_return_target = "all"
+        self._form_return_account_id = None
         self._show_status("Login saved to your vault.")
+
+    def _on_form_cancelled(self) -> None:
+        if (
+            self._form_return_target == "dashboard"
+            and self._dashboard_view is not None
+            and self._form_return_account_id is not None
+        ):
+            acc_id = self._form_return_account_id
+            self.navigate_to("dashboard")
+            self._dashboard_view.show_account_details(acc_id)
+        else:
+            self.navigate_to("all")
+        self._form_return_target = "all"
+        self._form_return_account_id = None
 
     def _open_search_results(self, query: str) -> None:
         self.navigate_to("all")
@@ -577,11 +645,6 @@ class MainWindow(QMainWindow):
         self.navigate_to("all")
         if self._password_list_view is not None:
             self._password_list_view.select_account(account_id)
-
-    def _open_category_accounts(self, category_id: int) -> None:
-        self.navigate_to("all")
-        if self._password_list_view is not None:
-            self._password_list_view.set_mode(favorites_only=False, category_id=category_id)
 
     def _on_backup_restored(self, master_password: str) -> None:
         if self.auth is None:

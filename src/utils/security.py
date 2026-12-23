@@ -255,15 +255,54 @@ def secure_delete_directory(directory: Path) -> None:
     shutil.rmtree(directory, ignore_errors=True)
 
 
-def restrict_path_permissions(path: Path, is_dir: bool = False) -> bool:
-    """Apply restrictive owner-only filesystem permissions where supported.
+def hide_path(path: Path) -> bool:
+    """Apply OS-supported hidden attributes to a file or directory (concealment layer)."""
+    if not path.exists():
+        return False
 
-    Returns True if permissions were applied cleanly, False otherwise.
+    system = platform.system()
+    if system == "Windows":
+        try:
+            import ctypes
+
+            FILE_ATTRIBUTE_HIDDEN = 0x02
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            attrs = kernel32.GetFileAttributesW(str(path))
+            if attrs == -1:
+                return False
+            if attrs & FILE_ATTRIBUTE_HIDDEN:
+                return True
+            return bool(kernel32.SetFileAttributesW(str(path), attrs | FILE_ATTRIBUTE_HIDDEN))
+        except (AttributeError, OSError):
+            return False
+
+    if system == "Darwin":
+        if hasattr(os, "chflags"):
+            try:
+                UF_HIDDEN = 0x8000
+                st = path.stat()
+                os.chflags(path, getattr(st, "st_flags", 0) | UF_HIDDEN)  # type: ignore[attr-defined]
+                return True
+            except OSError:
+                return False
+        return path.name.startswith(".")
+
+    return path.name.startswith(".")
+
+
+def restrict_path_permissions(path: Path, is_dir: bool = False) -> bool:
+    """Apply restrictive owner-only filesystem permissions and directory concealment.
+
+    On Windows, FILE_ATTRIBUTE_HIDDEN is applied to directories so internal files are
+    concealed from ordinary browsing without triggering Windows CREATE_ALWAYS
+    PermissionError when existing files are reopened for writing (e.g. logs, SQLCipher).
     """
     if not path.exists():
         return False
 
     system = platform.system()
+    if is_dir or system != "Windows":
+        hide_path(path)
     if system != "Windows":
         try:
             mode = (stat.S_IRWXU) if is_dir else (stat.S_IRUSR | stat.S_IWUSR)

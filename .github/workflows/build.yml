@@ -26,8 +26,8 @@ jobs:
         run: pytest -q
       - name: Install Inno Setup
         run: choco install innosetup -y
-      - name: Build CobaltKey Windows Installer & Portable
-        run: python installer/build_release.py
+      - name: Build CobaltKey Windows Production Bundle
+        run: python build_scripts/build_production.py --out releases/windows
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -50,8 +50,8 @@ jobs:
         run: pytest -q
       - name: Build macOS .app & .dmg
         run: |
-          chmod +x installer/macos/build_dmg.sh
-          ./installer/macos/build_dmg.sh
+          chmod +x macos_installer/build_dmg.sh
+          ./macos_installer/build_dmg.sh
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -76,8 +76,8 @@ jobs:
         run: xvfb-run -a pytest -q
       - name: Build Linux standalone & .deb
         run: |
-          chmod +x installer/linux/build_linux.sh
-          ./installer/linux/build_linux.sh
+          chmod +x linux_installer/build_linux.sh
+          ./linux_installer/build_linux.sh
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:

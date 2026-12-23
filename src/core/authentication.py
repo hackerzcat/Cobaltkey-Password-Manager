@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import shutil
 import tempfile
 import time
@@ -38,6 +39,7 @@ from src.utils.paths import get_vault_db_path, get_vault_meta_path
 from src.utils.security import (
     ensure_secure_directory,
     restrict_path_permissions,
+    secure_delete_file,
     validate_master_password,
     zero_bytearray,
 )
@@ -46,6 +48,13 @@ logger = logging.getLogger("cobaltkey.auth")
 
 METADATA_VERSION = 1
 MAX_COOLDOWN_SECONDS = 120
+
+
+@dataclass(frozen=True)
+class ReauthGrant:
+    """Opaque single-use authorization token issued after Master Password verification."""
+
+    token: str
 
 
 @dataclass(frozen=True)
@@ -176,6 +185,7 @@ class VaultAuthManager:
         self._auto_lock_seconds: int = 300
         self._failed_attempts: int = 0
         self._cooldown_until: float = 0.0
+        self._reauth_grants: dict[str, float] = {}
 
     @property
     def is_unlocked(self) -> bool:
@@ -355,8 +365,71 @@ class VaultAuthManager:
         logger.info("Vault unlocked successfully.")
         return db
 
+    def verify_master_password(self, master_password: str) -> bool:
+        """Verify the Master Password for an unlocked vault with cooldown protection."""
+        self.get_database()
+        now_mono = time.monotonic()
+        if now_mono < self._cooldown_until:
+            wait_sec = int(self._cooldown_until - now_mono) + 1
+            raise AuthenticationError(
+                f"Too many incorrect attempts. Please wait {wait_sec}s before trying again."
+            )
+        if not master_password:
+            raise AuthenticationError("Please enter your Master Password.")
+
+        metadata = self.get_metadata()
+        now_epoch = time.time()
+        if metadata.cooldown_until_epoch > now_epoch:
+            remaining = min(int(metadata.cooldown_until_epoch - now_epoch) + 1, MAX_COOLDOWN_SECONDS)
+            self._cooldown_until = max(self._cooldown_until, now_mono + remaining)
+            raise AuthenticationError(
+                f"Too many incorrect attempts. Please wait {remaining}s before trying again."
+            )
+
+        if not verify_password_verifier(metadata.verifier, master_password):
+            self._register_failed_attempt(metadata)
+            logger.warning("Failed master password verification attempt.")
+            raise AuthenticationError("Incorrect Master Password. Please check and try again.")
+
+        if metadata.failed_attempts > 0 or metadata.cooldown_until_epoch > 0.0:
+            metadata = metadata.with_lockout(0, 0.0)
+            write_metadata_atomic(self.meta_path, metadata)
+            self._metadata = metadata
+        self._failed_attempts = 0
+        self._cooldown_until = 0.0
+        self.touch_activity()
+        return True
+
+    def authorize_sensitive_action(
+        self, master_password: str, ttl_seconds: float = 300.0
+    ) -> ReauthGrant:
+        """Verify Master Password and issue a short-lived, single-use authorization grant."""
+        self.verify_master_password(master_password)
+        token = secrets.token_urlsafe(24)
+        self._reauth_grants[token] = time.monotonic() + max(10.0, float(ttl_seconds))
+        return ReauthGrant(token=token)
+
+    def require_reauth(
+        self,
+        *,
+        reauth_grant: ReauthGrant | None = None,
+        master_password: str | None = None,
+    ) -> None:
+        """Enforce Master Password verification via a valid grant or direct password."""
+        self.get_database()
+        if master_password is not None:
+            self.verify_master_password(master_password)
+            return
+        if reauth_grant is not None and isinstance(reauth_grant, ReauthGrant):
+            expires = self._reauth_grants.pop(reauth_grant.token, None)
+            if expires is not None and time.monotonic() <= expires:
+                self.touch_activity()
+                return
+        raise AuthenticationError("Master password verification is required to perform this action.")
+
     def lock(self, reason: str = "manual") -> None:
         """Close the database connection and clear active session state."""
+        self._reauth_grants.clear()
         if self._db is not None:
             self._db.close()
             self._db = None
@@ -391,10 +464,12 @@ class VaultAuthManager:
             self._password_distinct_validator(new_password)
 
         # Safety snapshot before rekeying so a mid-operation failure never bricks the vault
-        backup_db_tmp = self.db_path.with_suffix(".db.rekey_bak")
-        backup_meta_tmp = self.meta_path.with_suffix(".json.rekey_bak")
+        backup_db_tmp = self.db_path.with_suffix(".rekey_bak")
+        backup_meta_tmp = self.meta_path.with_suffix(".rekey_bak")
         shutil.copy2(self.db_path, backup_db_tmp)
         shutil.copy2(self.meta_path, backup_meta_tmp)
+        restrict_path_permissions(backup_db_tmp, is_dir=False)
+        restrict_path_permissions(backup_meta_tmp, is_dir=False)
 
         new_kdf_salt = generate_salt()
         new_verifier = create_password_verifier(new_password, self.kdf_params)
@@ -418,13 +493,15 @@ class VaultAuthManager:
             self._db = None
             if backup_db_tmp.exists():
                 shutil.move(str(backup_db_tmp), str(self.db_path))
+                restrict_path_permissions(self.db_path, is_dir=False)
             if backup_meta_tmp.exists():
                 shutil.move(str(backup_meta_tmp), str(self.meta_path))
+                restrict_path_permissions(self.meta_path, is_dir=False)
             raise
         finally:
             zero_bytearray(new_key)
-            backup_db_tmp.unlink(missing_ok=True)
-            backup_meta_tmp.unlink(missing_ok=True)
+            secure_delete_file(backup_db_tmp)
+            secure_delete_file(backup_meta_tmp)
 
         self.touch_activity()
 

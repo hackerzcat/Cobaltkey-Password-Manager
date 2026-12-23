@@ -31,8 +31,8 @@ class GeneratorView(QWidget):
         self._clipboard = clipboard
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 20)
-        root.setSpacing(14)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(16)
 
         title = QLabel("Password Generator")
         title.setObjectName("PageTitle")
@@ -46,7 +46,7 @@ class GeneratorView(QWidget):
         output_row = QHBoxLayout()
         self._output = QLineEdit()
         self._output.setReadOnly(True)
-        self._output.setStyleSheet("font-family: Consolas, monospace; font-size: 16px; font-weight: 600;")
+        self._output.setObjectName("MonoInput")
         btn_regen = QPushButton("New Password")
         btn_regen.clicked.connect(self.regenerate)
         btn_copy = QPushButton("Copy")
@@ -94,7 +94,7 @@ class GeneratorView(QWidget):
             chk.toggled.connect(self.regenerate)
 
         self._error_lbl = QLabel("")
-        self._error_lbl.setStyleSheet("color: #EF4444;")
+        self._error_lbl.setObjectName("ErrorLabel")
         self._error_lbl.hide()
 
         layout.addLayout(output_row)
