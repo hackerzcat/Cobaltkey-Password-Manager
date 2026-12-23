@@ -79,9 +79,7 @@ jobs:
       - name: Run tests before packaging
         run: xvfb-run -a pytest -q
       - name: Build Linux .deb package
-        run: |
-          chmod +x linux_installer/build_linux.sh
-          ./linux_installer/build_linux.sh
+        run: python linux_installer/build_deb.py
       - name: Validate & test .deb package installation
         run: |
           DEB_FILE="$(ls releases/linux/cobaltkey_*_amd64.deb)"

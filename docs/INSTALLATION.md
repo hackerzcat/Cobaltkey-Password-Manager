@@ -16,10 +16,12 @@
 3. Unsigned builds may require right-clicking `CobaltKey.app` and choosing **Open** on first launch.
 
 ### Linux (Debian / Ubuntu / Linux Mint)
-1. Download **`cobaltkey_1.0.0_amd64.deb`** from GitHub Releases or `releases/linux/`.
-2. Double-click the downloaded `.deb` package and click **Install** in your graphical package installer (or install via terminal with `sudo apt install ./cobaltkey_1.0.0_amd64.deb`).
-3. Launch **CobaltKey** from your application menu (or run `cobaltkey`).
-4. To uninstall, remove **CobaltKey** through your Software/Package Manager or run `sudo apt remove cobaltkey`. Your encrypted local vaults and backups in `~/.local/share/.ckdata` are preserved.
+1. Download **`cobaltkey_1.0.0_amd64.deb`**.
+2. Double-click the downloaded `.deb` package.
+3. Click **Install**.
+4. Open **CobaltKey** from the Linux application menu.
+
+To uninstall, remove **CobaltKey** through your Software/Package Manager. Your encrypted local vaults and backups in `~/.local/share/.ckdata` are preserved.
 
 > **Platform Testing Note:** The Windows standalone installer and portable bundle are built and verified directly on Windows. macOS and Linux `.deb` packaging scripts are configured for their respective platforms and automated via GitHub Actions, and should be tested on native macOS/Linux hosts before distributing.
 
@@ -51,8 +53,7 @@ All intermediate PyInstaller build files are written to temporary directories an
   ```
 - **Linux (`.deb` package, developer/CI build)**:
   ```bash
-  chmod +x linux_installer/build_linux.sh
-  ./linux_installer/build_linux.sh
+  python3 linux_installer/build_deb.py
   ```
   Outputs `releases/linux/cobaltkey_1.0.0_amd64.deb`.
 

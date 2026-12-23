@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
+from linux_installer.build_deb import assemble_deb_tree
 from src.__init__ import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_no_linux_bash_installer_exists() -> None:
+    linux_dir = ROOT / "linux_installer"
+    assert not (linux_dir / "build_linux.sh").exists()
+    assert list(linux_dir.glob("*.sh")) == []
 
 
 def test_prepare_prod_src_works_from_arbitrary_cwd(tmp_path: Path) -> None:
@@ -58,34 +64,43 @@ def test_desktop_entry_format_and_line_endings() -> None:
         assert expected in text
 
 
-def test_build_linux_script_structure_and_line_endings() -> None:
-    script_path = ROOT / "linux_installer" / "build_linux.sh"
-    raw = script_path.read_bytes()
-    assert b"\r" not in raw, "build_linux.sh must use LF line endings"
+def test_assemble_deb_tree_layout_and_metadata(tmp_path: Path) -> None:
+    mock_bundle = tmp_path / "CobaltKey-Linux"
+    mock_bundle.mkdir()
+    (mock_bundle / "CobaltKey").write_bytes(b"\x7fELF")
 
-    text = raw.decode("utf-8")
-    assert "/home/mint" not in text
-    assert 'ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"' in text
-    assert '"$ROOT_DIR/build_scripts/build_production.py"' in text
-    assert 'PKG_NAME="cobaltkey"' in text
-    assert "${PKG_NAME}_${APP_VERSION}_${ARCH}.deb" in text
-    assert "Depends:" in text
-    assert "/usr/share/applications/cobaltkey.desktop" in text
-    assert "/usr/bin/cobaltkey" in text
-    assert "DEBIAN/postinst" in text
-    assert "DEBIAN/postrm" in text
-    assert "rm -rf" not in text.split("DEBIAN/postrm", 1)[1]
+    deb_root = assemble_deb_tree(mock_bundle, tmp_path / "deb_pkg")
+
+    assert (deb_root / "opt" / "cobaltkey" / "CobaltKey").is_file()
+    assert (deb_root / "usr" / "share" / "applications" / "cobaltkey.desktop").is_file()
+    assert (deb_root / "usr" / "share" / "icons" / "hicolor" / "512x512" / "apps" / "cobaltkey.png").is_file()
+    assert (deb_root / "usr" / "share" / "pixmaps" / "cobaltkey.png").is_file()
+
+    control_raw = (deb_root / "DEBIAN" / "control").read_bytes()
+    assert b"\r" not in control_raw
+    control_text = control_raw.decode("utf-8")
+    assert "Package: cobaltkey\n" in control_text
+    assert f"Version: {__version__}\n" in control_text
+    assert "Architecture: amd64\n" in control_text
+    assert "Depends: " in control_text
+    assert "Installed-Size: " in control_text
+
+    for script_name in ("postinst", "postrm"):
+        raw = (deb_root / "DEBIAN" / script_name).read_bytes()
+        assert b"\r" not in raw
+        assert "rm -rf" not in raw.decode("utf-8")
 
 
-def test_version_consistency_with_pyproject_and_docs() -> None:
+def test_version_consistency_and_no_obsolete_references() -> None:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert pyproject["project"]["version"] == __version__
 
     expected_deb = f"cobaltkey_{__version__}_amd64.deb"
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    install_doc = (ROOT / "docs" / "INSTALLATION.md").read_text(encoding="utf-8")
-    assert expected_deb in readme
-    assert expected_deb in install_doc
-    assert "build_linux.sh" not in re.search(
-        r"### Linux Installation.*?(?=\n---|\n## )", readme, re.DOTALL
-    ).group(0)
+    for doc_rel in ("README.md", "docs/INSTALLATION.md"):
+        content = (ROOT / doc_rel).read_text(encoding="utf-8")
+        assert expected_deb in content
+        assert "build_linux.sh" not in content
+
+    workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    assert "build_linux.sh" not in workflow
+    assert "python linux_installer/build_deb.py" in workflow

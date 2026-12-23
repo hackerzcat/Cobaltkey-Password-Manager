@@ -63,11 +63,9 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 ### Linux Installation
 
 1. Download `cobaltkey_1.0.0_amd64.deb`.
-2. Double-click the downloaded package.
+2. Double-click the downloaded `.deb` package.
 3. Click **Install**.
-4. Launch **CobaltKey** from the application menu (or run `cobaltkey` in a terminal).
-
-> Works on Ubuntu, Debian, Linux Mint, and other Debian-based distributions. No Python installation, virtual environment, or manual build steps are required.
+4. Open **CobaltKey** from the Linux application menu.
 
 ---
 
@@ -164,7 +162,7 @@ All build scripts keep intermediate PyInstaller work files in temporary director
 ./macos_installer/build_dmg.sh
 
 # Linux developer/CI build (outputs cobaltkey_1.0.0_amd64.deb to releases/linux/)
-./linux_installer/build_linux.sh
+python3 linux_installer/build_deb.py
 ```
 
 ---
