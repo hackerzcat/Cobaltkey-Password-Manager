@@ -1,0 +1,113 @@
+name: Build & Test Linux Debian Package
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "linux_installer/**"
+      - "build_scripts/**"
+      - "requirements*.txt"
+      - "pyproject.toml"
+      - ".github/workflows/build-linux-deb.yml"
+
+jobs:
+  build-and-test-deb:
+    name: Build & Test cobaltkey_1.0.0_amd64.deb
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system build & Qt/X11 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3-venv dpkg-dev desktop-file-utils xvfb \
+            libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xfixes0
+
+      - name: Create isolated virtual environment & install dependencies
+        run: |
+          python -m venv .venv-linux
+          .venv-linux/bin/python -m pip install --upgrade pip
+          .venv-linux/bin/pip install -r requirements-dev.txt
+
+      - name: Run test suite
+        run: xvfb-run -a .venv-linux/bin/pytest -q
+
+      - name: Build Debian package
+        run: .venv-linux/bin/python linux_installer/build_deb.py
+
+      - name: Verify Debian package metadata & contents
+        run: |
+          DEB_FILE="releases/linux/cobaltkey_1.0.0_amd64.deb"
+          test -f "$DEB_FILE"
+          ls -lh "$DEB_FILE"
+          echo "DEB_SIZE_BYTES=$(stat -c%s "$DEB_FILE")"
+          test "$(dpkg-deb -f "$DEB_FILE" Package)" = "cobaltkey"
+          test "$(dpkg-deb -f "$DEB_FILE" Version)" = "1.0.0"
+          test "$(dpkg-deb -f "$DEB_FILE" Architecture)" = "amd64"
+          dpkg-deb --info "$DEB_FILE"
+          dpkg-deb --contents "$DEB_FILE"
+          desktop-file-validate linux_installer/cobaltkey.desktop
+
+      - name: Install .deb and verify runtime, launcher, and uninstall
+        run: |
+          DEB_FILE="releases/linux/cobaltkey_1.0.0_amd64.deb"
+          sudo apt-get install -y "./$DEB_FILE"
+
+          # Verify installed binary, symlink, desktop entry, and icons
+          command -v cobaltkey
+          test -x /opt/cobaltkey/CobaltKey
+          test -L /usr/bin/cobaltkey
+          test -f /usr/share/applications/cobaltkey.desktop
+          test -f /usr/share/icons/hicolor/512x512/apps/cobaltkey.png
+          test -f /usr/share/pixmaps/cobaltkey.png
+          desktop-file-validate /usr/share/applications/cobaltkey.desktop
+
+          # Check for missing shared libraries
+          ldd /opt/cobaltkey/CobaltKey
+          if ldd /opt/cobaltkey/CobaltKey | grep -q "not found"; then
+            echo "Missing shared library detected!" >&2
+            exit 1
+          fi
+
+          # Headless startup test under Xvfb (timeout 5s -> 124 means app stayed running cleanly)
+          TMP_DATA="$(mktemp -d)"
+          set +e
+          COBALTKEY_DATA_DIR="$TMP_DATA" xvfb-run -a timeout 5s cobaltkey
+          RC=$?
+          set -e
+          echo "CobaltKey launch exit code: $RC"
+          if [ "$RC" -ne 124 ] && [ "$RC" -ne 0 ]; then
+            echo "CobaltKey failed to launch cleanly (exit code $RC)" >&2
+            exit 1
+          fi
+          test -d "$TMP_DATA/.diag"
+          test -f "$TMP_DATA/.diag/.sys.dat"
+
+          # Verify package removal removes app files but preserves user data
+          sudo apt-get remove -y cobaltkey
+          test ! -e /usr/bin/cobaltkey
+          test ! -e /opt/cobaltkey/CobaltKey
+          test ! -e /usr/share/applications/cobaltkey.desktop
+          test -d "$TMP_DATA/.diag"
+          test -f "$TMP_DATA/.diag/.sys.dat"
+          rm -rf "$TMP_DATA"
+
+      - name: Upload Debian package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobaltkey-linux-deb
+          path: releases/linux/cobaltkey_1.0.0_amd64.deb
+          if-no-files-found: error

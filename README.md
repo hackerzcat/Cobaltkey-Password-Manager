@@ -35,37 +35,30 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 
 ### Windows Installation
 
-1. Open the `installer/windows` folder (or download `installer/windows/install.bat` from the CobaltKey repository).
-2. Double-click `install.bat`.
-3. The script automatically locates `CobaltKey-Setup-1.0.0-win64.exe` locally (or downloads it from GitHub Releases if not found locally) and launches the setup wizard.
-4. Follow the installation wizard to install CobaltKey.
+1. Download **`CobaltKey-Setup-1.0.0-win64.exe`** from GitHub Releases (or `releases/windows/`).
+2. Double-click `CobaltKey-Setup-1.0.0-win64.exe` and follow the installation wizard.
+3. Launch **CobaltKey** from the Desktop shortcut or Start Menu.
 
-> No Python installation, Inno Setup configuration, or manual build commands are required.
+> A standalone portable archive (`CobaltKey-1.0.0-win64-portable.zip`) is also available. No Python installation or manual build steps are required.
 
 ---
 
 ### macOS Installation
 
-1. Download the `macos` folder.
-2. Extract it if necessary.
-3. Open a terminal in the downloaded folder and run the build script:
-
-   ```bash
-   chmod +x build_dmg.sh
-   ./build_dmg.sh
-   ```
-
-4. Open the generated `releases/macos/CobaltKey-1.0.0-macOS.dmg` file.
-5. Drag `CobaltKey.app` into the **Applications** folder and launch **CobaltKey**.
+1. Download **`CobaltKey-1.0.0-macOS.dmg`** from GitHub Releases (or build it on macOS with `./macos_installer/build_dmg.sh`).
+2. Open the `.dmg` file and drag `CobaltKey.app` into the **Applications** folder.
+3. Launch **CobaltKey** from **Applications**.
 
 ---
 
 ### Linux Installation
 
-1. Download `cobaltkey_1.0.0_amd64.deb`.
+1. Download **`cobaltkey_1.0.0_amd64.deb`** from GitHub Releases.
 2. Double-click the downloaded `.deb` package.
 3. Click **Install**.
 4. Open **CobaltKey** from the Linux application menu.
+
+> Works on Ubuntu, Debian, Linux Mint, and other Debian-based distributions. No Python installation, terminal commands, or manual build steps are required.
 
 ---
 
