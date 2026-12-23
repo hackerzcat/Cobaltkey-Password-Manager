@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -104,3 +105,42 @@ def test_version_consistency_and_no_obsolete_references() -> None:
     workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
     assert "build_linux.sh" not in workflow
     assert "python linux_installer/build_deb.py" in workflow
+
+
+def test_build_deb_runs_from_any_cwd(tmp_path: Path) -> None:
+    """Invoking linux_installer/build_deb.py works from repo root, Downloads, or arbitrary dirs."""
+    downloads_dir = tmp_path / "Downloads"
+    arbitrary_dir = tmp_path / "other" / "nested"
+    downloads_dir.mkdir(parents=True)
+    arbitrary_dir.mkdir(parents=True)
+
+    script = ROOT / "linux_installer" / "build_deb.py"
+    for cwd in (ROOT, downloads_dir, arbitrary_dir):
+        result = subprocess.run(
+            [sys.executable, str(script), "--help"],
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert "Build the CobaltKey Linux .deb installer package." in result.stdout
+
+
+def test_build_deb_reports_clear_error_when_outside_repo(tmp_path: Path) -> None:
+    """Copying build_deb.py outside the repo shows an actionable error without a traceback."""
+    downloads_dir = tmp_path / "Downloads"
+    downloads_dir.mkdir()
+    copied_script = downloads_dir / "build_deb.py"
+    shutil.copy2(ROOT / "linux_installer" / "build_deb.py", copied_script)
+
+    result = subprocess.run(
+        [sys.executable, str(copied_script)],
+        cwd=str(downloads_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert "ModuleNotFoundError" not in result.stderr
+    assert "build_scripts/build_production.py" in result.stderr

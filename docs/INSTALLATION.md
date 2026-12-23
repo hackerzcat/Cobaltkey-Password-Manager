@@ -55,7 +55,7 @@ All intermediate PyInstaller build files are written to temporary directories an
   ```bash
   python3 linux_installer/build_deb.py
   ```
-  Outputs `releases/linux/cobaltkey_1.0.0_amd64.deb`.
+  Works from any working directory (such as the project root or `~/Downloads`) when invoked via its path inside the repository, and outputs `releases/linux/cobaltkey_1.0.0_amd64.deb`.
 
 #### Production Protection Details
 - **AST Source Sanitization (`build_scripts/prepare_prod_src.py`):** Stages a clean copy of `src/` in a temporary directory, strips all docstrings, comments, `assert` statements, and `if __debug__:` blocks, and mangles module-private helper functions (`_ck_<hash>`) while preserving public APIs, Qt signals/slots, and `@dataclass` fields. Optional `--pyarmor` support is included if `pyarmor` is installed.

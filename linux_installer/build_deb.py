@@ -12,7 +12,37 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT_MARKER_FILES = (
+    Path("build_scripts") / "build_production.py",
+    Path("src") / "__init__.py",
+    Path("linux_installer") / "CobaltKey.spec",
+)
+
+
+def _is_repo_root(candidate: Path) -> bool:
+    return all((candidate / marker).is_file() for marker in ROOT_MARKER_FILES)
+
+
+def _resolve_project_root() -> Path:
+    """Locate the CobaltKey repository root using this script's resolved path."""
+    script_path = Path(__file__).resolve()
+    candidates = [script_path.parents[1], script_path.parent, *script_path.parents[2:]]
+    for candidate in candidates:
+        if _is_repo_root(candidate):
+            return candidate
+
+    print(
+        "Error: Could not locate the CobaltKey repository root from "
+        f"'{script_path}'.\n"
+        "Missing required directory/file: 'build_scripts/build_production.py'.\n"
+        "Run this script from its location inside the CobaltKey repository, for example:\n"
+        "  python3 /path/to/cobaltkey/linux_installer/build_deb.py",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+
+ROOT = _resolve_project_root()
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
