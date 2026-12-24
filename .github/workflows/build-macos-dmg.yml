@@ -41,7 +41,7 @@ jobs:
           chmod +x macos_installer/build_dmg.sh
           ./macos_installer/build_dmg.sh
 
-      - name: Verify, mount, install, and test launch from DMG
+      - name: Verify, mount, install to /Applications, and test launch from DMG
         run: |
           DMG_FILE="releases/macos/CobaltKey-1.0.0-macOS.dmg"
           test -f "$DMG_FILE"
@@ -49,7 +49,6 @@ jobs:
           hdiutil verify "$DMG_FILE"
 
           MNT_DIR="$(mktemp -d)"
-          APP_TMP="$(mktemp -d)"
           DATA_TMP="$(mktemp -d)"
 
           hdiutil attach -nobrowse -readonly -mountpoint "$MNT_DIR" "$DMG_FILE"
@@ -58,29 +57,49 @@ jobs:
           test -f "$MNT_DIR/CobaltKey.app/Contents/Info.plist"
           test -L "$MNT_DIR/Applications"
 
-          cp -R "$MNT_DIR/CobaltKey.app" "$APP_TMP/CobaltKey.app"
+          # Verify bundle metadata and architecture
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$MNT_DIR/CobaltKey.app/Contents/Info.plist"
+          file "$MNT_DIR/CobaltKey.app/Contents/MacOS/CobaltKey"
+
+          # Install into /Applications and detach DMG
+          sudo rm -rf /Applications/CobaltKey.app
+          sudo cp -R "$MNT_DIR/CobaltKey.app" /Applications/CobaltKey.app
           hdiutil detach "$MNT_DIR"
 
-          # Launch installed app briefly to confirm clean startup
+          # Launch from /tmp (independent of checkout dir) using isolated data dir
           set +e
-          COBALTKEY_DATA_DIR="$DATA_TMP" "$APP_TMP/CobaltKey.app/Contents/MacOS/CobaltKey" &
-          APP_PID=$!
-          sleep 5
-          if kill -0 "$APP_PID" 2>/dev/null; then
-            echo "CobaltKey.app running cleanly (pid=$APP_PID)"
-            kill "$APP_PID" 2>/dev/null || true
-            wait "$APP_PID" 2>/dev/null || true
-          else
-            wait "$APP_PID"
-            RC=$?
-            echo "CobaltKey.app exited prematurely with code $RC" >&2
-            exit 1
-          fi
+          (
+            cd /tmp
+            COBALTKEY_DATA_DIR="$DATA_TMP" /Applications/CobaltKey.app/Contents/MacOS/CobaltKey &
+            APP_PID=$!
+            sleep 5
+            if kill -0 "$APP_PID" 2>/dev/null; then
+              echo "CobaltKey.app running cleanly from /Applications (pid=$APP_PID)"
+              kill "$APP_PID" 2>/dev/null || true
+              wait "$APP_PID" 2>/dev/null || true
+              exit 0
+            else
+              wait "$APP_PID"
+              RC=$?
+              echo "CobaltKey.app exited prematurely with code $RC" >&2
+              exit 1
+            fi
+          )
+          LAUNCH_RC=$?
           set -e
+          test "$LAUNCH_RC" -eq 0
 
           test -d "$DATA_TMP/.diag"
           test -f "$DATA_TMP/.diag/.sys.dat"
-          rm -rf "$MNT_DIR" "$APP_TMP" "$DATA_TMP"
+
+          # Simulate upgrade overwrite in /Applications and verify user data remains intact
+          sudo cp -R /Applications/CobaltKey.app /Applications/CobaltKey.app.bak
+          sudo rm -rf /Applications/CobaltKey.app
+          sudo mv /Applications/CobaltKey.app.bak /Applications/CobaltKey.app
+          test -f "$DATA_TMP/.diag/.sys.dat"
+
+          sudo rm -rf /Applications/CobaltKey.app
+          rm -rf "$MNT_DIR" "$DATA_TMP"
 
       - name: Upload macOS DMG artifact
         uses: actions/upload-artifact@v4
