@@ -39,7 +39,7 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 2. Double-click `CobaltKey-Setup-1.0.0-win64.exe` and follow the installation wizard.
 3. Launch **CobaltKey** from the Desktop shortcut or Start Menu.
 
-> A standalone portable archive (`CobaltKey-1.0.0-win64-portable.zip`) is also available. No Python installation or manual build steps are required.
+> No Python installation or manual build steps are required.
 
 ---
 
