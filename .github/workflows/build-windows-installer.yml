@@ -1,0 +1,99 @@
+name: Build & Test Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "windows_installer/**"
+      - "build_scripts/**"
+      - "requirements*.txt"
+      - "pyproject.toml"
+      - ".github/workflows/build-windows-installer.yml"
+
+jobs:
+  build-and-test-windows:
+    name: Build & Verify CobaltKey-Setup-1.0.0-win64.exe
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run test suite
+        run: pytest -q
+
+      - name: Build production bundle
+        run: python build_scripts/build_production.py
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path releases/windows | Out-Null
+          Compress-Archive -Path "dist/production/CobaltKey/*" -DestinationPath "releases/windows/CobaltKey-1.0.0-win64-portable.zip" -Force
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows_installer\CobaltKey.iss
+          if (-not (Test-Path "releases\windows\CobaltKey-Setup-1.0.0-win64.exe")) {
+            throw "Installer EXE not generated"
+          }
+          Get-Item "releases\windows\CobaltKey-Setup-1.0.0-win64.exe" | Select-Object FullName, Length
+
+      - name: Verify silent install, launch, and uninstall data preservation
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP "CobaltKeyInstalled"
+          $dataDir = Join-Path $env:RUNNER_TEMP "CobaltKeyUserData"
+          $pInst = Start-Process -FilePath "releases\windows\CobaltKey-Setup-1.0.0-win64.exe" `
+            -ArgumentList "/VERYSILENT", "/NORESTART", "/DIR=$installDir" -Wait -PassThru
+          if ($pInst.ExitCode -ne 0) { throw "Installer exited with $($pInst.ExitCode)" }
+
+          $exePath = Join-Path $installDir "CobaltKey.exe"
+          if (-not (Test-Path $exePath)) { throw "Installed CobaltKey.exe missing" }
+
+          # Launch installed executable with isolated user data directory
+          $env:COBALTKEY_DATA_DIR = $dataDir
+          $app = Start-Process -FilePath $exePath -PassThru
+          Start-Sleep -Seconds 5
+          if ($app.HasExited) { throw "Installed CobaltKey.exe exited prematurely with $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force
+          Remove-Item Env:COBALTKEY_DATA_DIR -ErrorAction SilentlyContinue
+
+          if (-not (Test-Path (Join-Path $dataDir ".diag\.sys.dat"))) {
+            throw "Expected runtime log file not created"
+          }
+
+          # Uninstall and verify user data remains intact
+          $uninst = Join-Path $installDir "unins000.exe"
+          $pUninst = Start-Process -FilePath $uninst -ArgumentList "/VERYSILENT", "/NORESTART" -Wait -PassThru
+          if ($pUninst.ExitCode -ne 0) { throw "Uninstaller exited with $($pUninst.ExitCode)" }
+          if (Test-Path $exePath) { throw "CobaltKey.exe still present after uninstall" }
+          if (-not (Test-Path (Join-Path $dataDir ".diag\.sys.dat"))) {
+            throw "User data was deleted during uninstall"
+          }
+          Remove-Item -Recurse -Force $dataDir -ErrorAction SilentlyContinue
+
+      - name: Upload Windows installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobaltkey-windows-installer
+          path: |
+            releases/windows/CobaltKey-Setup-1.0.0-win64.exe
+            releases/windows/CobaltKey-1.0.0-win64-portable.zip
+          if-no-files-found: error
