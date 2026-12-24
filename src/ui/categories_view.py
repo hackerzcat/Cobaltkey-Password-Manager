@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from src.core.database import AccountRecord
 from src.core.exceptions import VaultError
 from src.core.password_manager import PasswordManagerService
-from src.ui.widgets import EmptyStateCard, PasswordDetailPanel, make_card
+from src.ui.widgets import EmptyStateCard, PasswordDetailPanel, make_card, populate_sort_combo
 from src.utils.clipboard import SecureClipboardManager
 from src.utils.security import analyze_password_strength
 
@@ -141,9 +141,7 @@ class CategoriesView(QWidget):
         self._pw_search.textChanged.connect(self._reload_category_passwords)
 
         self._pw_sort = QComboBox()
-        self._pw_sort.addItem("Recently Updated", "updated_at DESC")
-        self._pw_sort.addItem("Alphabetical (A–Z)", "title ASC")
-        self._pw_sort.addItem("Recently Added", "created_at DESC")
+        populate_sort_combo(self._pw_sort)
         self._pw_sort.currentIndexChanged.connect(self._reload_category_passwords)
 
         filter_row.addWidget(self._pw_search, 1)

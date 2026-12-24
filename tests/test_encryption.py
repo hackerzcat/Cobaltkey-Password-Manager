@@ -49,6 +49,7 @@ def test_sqlcipher_active_and_database_not_plaintext_sqlite(
     secret_pwd = "UltraSecretValue_XYZ_999!"
     service.add_account(
         title="SecretBank",
+        website_name="SecretBank",
         website_url="https://secretbank.example",
         username="secret_user_abc",
         password=secret_pwd,
@@ -103,7 +104,7 @@ def test_database_tampering_detected_by_sqlcipher_hmac(
     unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
 ) -> None:
     auth, service = unlocked_vault
-    service.add_account(title="Site", username="user", password="Password!123")
+    service.add_account(title="Site", website_name="Site", username="user", password="Password!123")
     db_path = auth.db_path
     auth.lock()
 

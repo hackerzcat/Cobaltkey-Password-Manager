@@ -23,8 +23,7 @@ from src.core.backup import create_encrypted_backup, inspect_backup
 from src.core.exceptions import VaultError
 from src.ui.login import RestoreBackupDialog
 from src.ui.widgets import BannerBox, SecretLineEdit, make_card
-from src.utils.paths import get_default_backup_dir
-from src.utils.security import ensure_secure_directory
+from src.utils.paths import get_user_backup_dialog_dir
 
 
 class BackupView(QWidget):
@@ -147,7 +146,7 @@ class BackupView(QWidget):
                 QMessageBox.critical(self, "Verification Error", str(exc))
                 return
 
-        default_dir = ensure_secure_directory(get_default_backup_dir(self._auth.data_dir))
+        default_dir = get_user_backup_dialog_dir()
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         default_file = default_dir / f"CK_Archive_{stamp}.ckbak"
 
@@ -185,7 +184,7 @@ class BackupView(QWidget):
         file_path, _ = QFileDialog.getOpenFileName(
             self,
             "Select Backup Archive",
-            str(get_default_backup_dir(self._auth.data_dir)),
+            str(get_user_backup_dialog_dir()),
             "CobaltKey Backups (*.ckbak *.pmbak);;All Files (*)",
         )
         if not file_path:

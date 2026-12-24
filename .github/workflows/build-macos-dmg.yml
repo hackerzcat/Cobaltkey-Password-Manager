@@ -1,0 +1,90 @@
+name: Build & Test macOS DMG
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "macos_installer/**"
+      - "build_scripts/**"
+      - "requirements*.txt"
+      - "pyproject.toml"
+      - ".github/workflows/build-macos-dmg.yml"
+
+jobs:
+  build-and-test-dmg:
+    name: Build & Verify CobaltKey-1.0.0-macOS.dmg
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create isolated virtual environment & install dependencies
+        run: |
+          python3 -m venv .venv-macos
+          .venv-macos/bin/python -m pip install --upgrade pip
+          .venv-macos/bin/pip install -r requirements-dev.txt
+
+      - name: Run test suite
+        run: .venv-macos/bin/pytest -q
+
+      - name: Build macOS .app & .dmg
+        run: |
+          source .venv-macos/bin/activate
+          chmod +x macos_installer/build_dmg.sh
+          ./macos_installer/build_dmg.sh
+
+      - name: Verify, mount, install, and test launch from DMG
+        run: |
+          DMG_FILE="releases/macos/CobaltKey-1.0.0-macOS.dmg"
+          test -f "$DMG_FILE"
+          ls -lh "$DMG_FILE"
+          hdiutil verify "$DMG_FILE"
+
+          MNT_DIR="$(mktemp -d)"
+          APP_TMP="$(mktemp -d)"
+          DATA_TMP="$(mktemp -d)"
+
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT_DIR" "$DMG_FILE"
+          test -d "$MNT_DIR/CobaltKey.app"
+          test -x "$MNT_DIR/CobaltKey.app/Contents/MacOS/CobaltKey"
+          test -f "$MNT_DIR/CobaltKey.app/Contents/Info.plist"
+          test -L "$MNT_DIR/Applications"
+
+          cp -R "$MNT_DIR/CobaltKey.app" "$APP_TMP/CobaltKey.app"
+          hdiutil detach "$MNT_DIR"
+
+          # Launch installed app briefly to confirm clean startup
+          set +e
+          COBALTKEY_DATA_DIR="$DATA_TMP" "$APP_TMP/CobaltKey.app/Contents/MacOS/CobaltKey" &
+          APP_PID=$!
+          sleep 5
+          if kill -0 "$APP_PID" 2>/dev/null; then
+            echo "CobaltKey.app running cleanly (pid=$APP_PID)"
+            kill "$APP_PID" 2>/dev/null || true
+            wait "$APP_PID" 2>/dev/null || true
+          else
+            wait "$APP_PID"
+            RC=$?
+            echo "CobaltKey.app exited prematurely with code $RC" >&2
+            exit 1
+          fi
+          set -e
+
+          test -d "$DATA_TMP/.diag"
+          test -f "$DATA_TMP/.diag/.sys.dat"
+          rm -rf "$MNT_DIR" "$APP_TMP" "$DATA_TMP"
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobaltkey-macos-dmg
+          path: releases/macos/CobaltKey-1.0.0-macOS.dmg
+          if-no-files-found: error

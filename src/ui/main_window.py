@@ -27,7 +27,7 @@ from src.core.encryption import Argon2Params
 from src.core.migration import detect_legacy_database
 from src.core.password_manager import PasswordManagerService
 from src.ui.about_view import AboutView
-from src.ui.account_view import AccountSettingsView, DeleteAccountDialog
+from src.ui.account_view import AccountSettingsView
 from src.ui.backup_view import BackupView
 from src.ui.categories_view import CategoriesView
 from src.ui.dashboard import DashboardView
@@ -47,7 +47,7 @@ from src.ui.password_list import PasswordListView
 from src.ui.security_view import SecurityView
 from src.ui.settings import SettingsView
 from src.ui.themes import build_stylesheet, get_palette
-from src.ui.widgets import MasterPasswordDialog, fade_in_widget
+from src.ui.widgets import fade_in_widget
 from src.utils.clipboard import QtClipboardBackend, SecureClipboardManager
 
 
@@ -127,6 +127,7 @@ class MainWindow(QMainWindow):
         self._register_view.account_registered.connect(self._on_account_registered)
 
         self._account_login_view.signed_in.connect(self._on_account_authenticated)
+        self._account_login_view.vault_unlocked.connect(self._on_login_vault_unlocked)
         self._account_login_view.create_account_requested.connect(self._show_register)
         self._account_login_view.restore_requested.connect(self._open_restore_dialog_unauth)
 
@@ -135,7 +136,6 @@ class MainWindow(QMainWindow):
 
         self._unlock_vault_view.unlocked.connect(self._on_vault_unlocked)
         self._unlock_vault_view.sign_out_requested.connect(self.sign_out)
-        self._unlock_vault_view.delete_account_requested.connect(self._delete_from_lock_screen)
         self._unlock_vault_view.restore_requested.connect(self._open_restore_dialog_auth)
 
         self._root_stack.addWidget(self._welcome_view)
@@ -391,7 +391,6 @@ class MainWindow(QMainWindow):
 
         # Wire cross-view signals
         self._dashboard_view.quick_add_requested.connect(self.open_add_password)
-        self._dashboard_view.search_requested.connect(self._open_search_results)
         self._dashboard_view.edit_requested.connect(
             lambda acc_id: self.open_edit_password(acc_id, return_to="dashboard")
         )
@@ -407,7 +406,6 @@ class MainWindow(QMainWindow):
         self._generator_view.status_message.connect(self._show_status)
         self._categories_view.status_message.connect(self._show_status)
 
-        self._security_view.migration_requested.connect(self.open_migration_dialog)
         self._security_view.status_message.connect(self._show_status)
 
         self._backup_view.vault_restored.connect(self._on_backup_restored)
@@ -455,7 +453,10 @@ class MainWindow(QMainWindow):
             self._btn_sign_out.setIcon(make_icon("logout", palette.danger, 16))
 
     def _route_initial_screen(self) -> None:
-        if self.accounts.has_accounts():
+        accounts = self.accounts.list_accounts()
+        if len(accounts) == 1:
+            self._on_account_authenticated(accounts[0])
+        elif len(accounts) > 1:
             self._show_account_login()
         else:
             self._show_welcome()
@@ -506,6 +507,13 @@ class MainWindow(QMainWindow):
             self._create_master_view.set_context(profile, self.auth)
             self._root_stack.setCurrentWidget(self._create_master_view)
             self._show_status("Account created. Set a separate Master Password for your vault.")
+
+    def _on_login_vault_unlocked(self, profile: AccountProfile, auth: VaultAuthManager) -> None:
+        self._active_profile = profile
+        self.auth = auth
+        self.service = PasswordManagerService(self.auth)
+        self._rebuild_unlocked_shell()
+        self._on_vault_unlocked()
 
     def _on_vault_unlocked(self) -> None:
         assert self.service is not None and self._shell_widget is not None
@@ -600,14 +608,9 @@ class MainWindow(QMainWindow):
         ):
             return
         acc = self.service.get_account(account_id)
-        grant = MasterPasswordDialog.request_grant(
-            self, self.auth, f"edit '{acc.title}'"
-        )
-        if grant is None:
-            return
         self._form_return_target = return_to
         self._form_return_account_id = account_id
-        self._password_form_view.load_for_edit(acc, reauth_grant=grant)
+        self._password_form_view.load_for_edit(acc)
         self._pages.setCurrentWidget(self._password_form_view)
 
     def _on_account_saved(self, account_id: int) -> None:
@@ -635,11 +638,6 @@ class MainWindow(QMainWindow):
             self.navigate_to("all")
         self._form_return_target = "all"
         self._form_return_account_id = None
-
-    def _open_search_results(self, query: str) -> None:
-        self.navigate_to("all")
-        if self._password_list_view is not None:
-            self._password_list_view.set_mode(favorites_only=False, initial_query=query)
 
     def _open_account_in_list(self, account_id: int) -> None:
         self.navigate_to("all")
@@ -672,14 +670,6 @@ class MainWindow(QMainWindow):
         if dlg.exec() == RestoreBackupDialog.DialogCode.Accepted and dlg.restored_master_password:
             self.auth.unlock_vault(dlg.restored_master_password)
             self._on_vault_unlocked()
-
-    def _delete_from_lock_screen(self) -> None:
-        if self._active_profile is None or self.auth is None:
-            return
-        dlg = DeleteAccountDialog(self.accounts, self._active_profile, self.auth, self)
-        dlg.exec()
-        if dlg.account_deleted:
-            self._on_account_deleted()
 
     def _on_profile_updated(self, profile: AccountProfile) -> None:
         self._active_profile = profile
@@ -735,7 +725,10 @@ class MainWindow(QMainWindow):
         self.service = None
         self._legacy_prompt_shown = False
         self._dispose_unlocked_shell()
-        self._route_initial_screen()
+        if self.accounts.has_accounts():
+            self._show_account_login()
+        else:
+            self._show_welcome()
         self._show_status("Signed out safely.")
 
     def _poll_auto_lock(self) -> None:

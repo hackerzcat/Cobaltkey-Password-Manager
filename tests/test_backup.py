@@ -31,6 +31,7 @@ def test_encrypted_backup_creation_and_restoration(
     auth, svc = unlocked_vault
     svc.add_account(
         title="Cloudflare",
+        website_name="Cloudflare",
         website_url="https://dash.cloudflare.com",
         username="ops@example.com",
         password="CF!SuperSecret#Password2026",
@@ -107,7 +108,7 @@ def test_backup_rejects_wrong_password_and_prevents_accidental_overwrite(
     tmp_path: Path, unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
 ) -> None:
     auth, svc = unlocked_vault
-    svc.add_account(title="Email", username="me@x.com", password="Email!Password1")
+    svc.add_account(title="Email", website_name="Email", username="me@x.com", password="Email!Password1")
     backup_file = tmp_path / "vault.ckbak"
 
     create_encrypted_backup(auth, STRONG_ACCOUNT_PWD, backup_file)
@@ -159,7 +160,7 @@ def test_legacy_v1_pmbak_backward_compatibility(
 ) -> None:
     """Verify legacy format_version=1 `.pmbak` archives still inspect and restore cleanly."""
     auth, svc = unlocked_vault
-    svc.add_account(title="LegacySite", username="olduser", password="Legacy!Password#1")
+    svc.add_account(title="LegacySite", website_name="LegacySite", username="olduser", password="Legacy!Password#1")
 
     # Create a v2 backup and downgrade manifest to v1 layout to simulate an older .pmbak file
     v2_path = tmp_path / "v2.ckbak"
@@ -185,3 +186,30 @@ def test_legacy_v1_pmbak_backward_compatibility(
     restored_auth.unlock_vault(STRONG_MASTER_PWD_2)
     assert PasswordManagerService(restored_auth).list_accounts()[0].title == "LegacySite"
     restored_auth.lock()
+
+
+def test_backup_dialog_default_directory_and_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtCore import QStandardPaths
+    from src.utils.paths import get_user_backup_dialog_dir
+
+    fake_home = tmp_path / "home"
+    fake_dl = fake_home / "Downloads"
+    fake_docs = fake_home / "Documents"
+    fake_dl.mkdir(parents=True)
+    fake_docs.mkdir(parents=True)
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+    monkeypatch.setattr(QStandardPaths, "writableLocation", lambda loc: "")
+
+    # Prefers Downloads when present
+    assert get_user_backup_dialog_dir() == fake_dl
+
+    # Falls back to Documents when Downloads is unavailable
+    fake_dl.rmdir()
+    assert get_user_backup_dialog_dir() == fake_docs
+
+    # Falls back to Home when neither Downloads nor Documents exist
+    fake_docs.rmdir()
+    assert get_user_backup_dialog_dir() == fake_home

@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QFrame,
     QGraphicsDropShadowEffect,
@@ -592,3 +593,23 @@ class MasterPasswordDialog(QDialog):
         if dlg.exec() == QDialog.DialogCode.Accepted:
             return dlg.reauth_grant
         return None
+
+
+SORT_OPTIONS: tuple[tuple[str, str], ...] = (
+    ("Name — Ascending (A–Z)", "title ASC"),
+    ("Name — Descending (Z–A)", "title DESC"),
+    ("Date Modified — Ascending (Oldest first)", "updated_at ASC"),
+    ("Date Modified — Descending (Newest first)", "updated_at DESC"),
+)
+
+
+def populate_sort_combo(combo: QComboBox, default_key: str = "updated_at DESC") -> None:
+    """Populate a QComboBox with the standard Name and Date Modified sort options."""
+    combo.blockSignals(True)
+    combo.clear()
+    for label, key in SORT_OPTIONS:
+        combo.addItem(label, key)
+    idx = combo.findData(default_key)
+    if idx >= 0:
+        combo.setCurrentIndex(idx)
+    combo.blockSignals(False)

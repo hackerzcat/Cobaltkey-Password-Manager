@@ -1,4 +1,4 @@
-"""Security center screen: Master Password rotation, protection overview, import, and activity log."""
+"""Security center screen: Master Password rotation, protection overview, and activity log."""
 
 from __future__ import annotations
 
@@ -33,9 +33,8 @@ _EVENT_LABELS: dict[str, str] = {
 
 
 class SecurityView(QWidget):
-    """Master password rotation, vault protection overview, legacy import, and activity log."""
+    """Master password rotation, vault protection overview, and activity log."""
 
-    migration_requested = Signal()
     status_message = Signal(str)
 
     def __init__(
@@ -99,17 +98,14 @@ class SecurityView(QWidget):
         bottom_row.setSpacing(14)
 
         info_card, info_layout = make_card()
-        info_title = QLabel("Vault Protection & Import")
+        info_title = QLabel("Vault Protection")
         info_title.setObjectName("SectionTitle")
         self._crypto_status = QLabel("")
         self._crypto_status.setObjectName("MutedText")
         self._crypto_status.setWordWrap(True)
-        btn_migrate = QPushButton("Import Legacy Database...")
-        btn_migrate.clicked.connect(self.migration_requested.emit)
         info_layout.addWidget(info_title)
         info_layout.addWidget(self._crypto_status)
         info_layout.addStretch()
-        info_layout.addWidget(btn_migrate, alignment=Qt.AlignmentFlag.AlignLeft)
 
         audit_card, audit_layout = make_card()
         audit_title = QLabel("Recent Vault Activity")

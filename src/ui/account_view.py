@@ -35,8 +35,8 @@ from src.ui.widgets import (
     SecretLineEdit,
     make_card,
 )
-from src.utils.paths import get_default_backup_dir
-from src.utils.security import ACCOUNT_PASSWORD_MIN_LENGTH, ensure_secure_directory
+from src.utils.paths import get_user_backup_dialog_dir
+from src.utils.security import ACCOUNT_PASSWORD_MIN_LENGTH
 
 
 class DeleteAccountDialog(QDialog):
@@ -277,7 +277,7 @@ class DeleteAccountDialog(QDialog):
                 self._backup_error.show()
                 return
 
-        default_dir = ensure_secure_directory(get_default_backup_dir(self._auth.data_dir))
+        default_dir = get_user_backup_dialog_dir()
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         default_file = default_dir / f"CK_Archive_{stamp}.ckbak"
 

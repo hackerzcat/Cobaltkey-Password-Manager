@@ -23,7 +23,7 @@ from src.core.authentication import VaultAuthManager
 from src.core.database import AccountRecord
 from src.core.exceptions import VaultError
 from src.core.password_manager import PasswordManagerService
-from src.ui.widgets import EmptyStateCard, MasterPasswordDialog, make_card
+from src.ui.widgets import EmptyStateCard, make_card, populate_sort_combo
 from src.utils.clipboard import SecureClipboardManager
 from src.utils.security import analyze_password_strength
 
@@ -47,6 +47,7 @@ class PasswordListView(QWidget):
         self._clipboard = clipboard
         self._auth = auth_manager
         self._favorites_only = False
+        self._sort_by_mode: dict[bool, str] = {False: "updated_at DESC", True: "updated_at DESC"}
         self._accounts_by_id: dict[int, AccountRecord] = {}
         self._detail_revealed = False
 
@@ -62,10 +63,17 @@ class PasswordListView(QWidget):
         header.addStretch()
         root.addLayout(header)
 
+        # Stacked view: listing only (no preview) -> full detail page on click
+        self._view_stack = QStackedWidget()
+        self._list_page = QWidget()
+        list_page_layout = QVBoxLayout(self._list_page)
+        list_page_layout.setContentsMargins(0, 0, 0, 0)
+        list_page_layout.setSpacing(14)
+
         # Filter bar
         filter_row = QHBoxLayout()
         self._search_input = QLineEdit()
-        self._search_input.setPlaceholderText("Search by name, website, username, or notes... (Ctrl+K)")
+        self._search_input.setPlaceholderText("Search by name, website, or notes... (Ctrl+K)")
         self._search_input.textChanged.connect(self._reload_table)
 
         self._category_combo = QComboBox()
@@ -73,39 +81,35 @@ class PasswordListView(QWidget):
         self._category_combo.currentIndexChanged.connect(self._reload_table)
 
         self._sort_combo = QComboBox()
-        self._sort_combo.addItem("Recently Updated", "updated_at DESC")
-        self._sort_combo.addItem("Alphabetical (A–Z)", "title ASC")
-        self._sort_combo.addItem("Recently Added", "created_at DESC")
-        self._sort_combo.currentIndexChanged.connect(self._reload_table)
+        populate_sort_combo(self._sort_combo)
+        self._sort_combo.currentIndexChanged.connect(self._on_sort_changed)
 
         filter_row.addWidget(self._search_input, 1)
         filter_row.addWidget(self._category_combo)
         filter_row.addWidget(self._sort_combo)
-        root.addLayout(filter_row)
+        list_page_layout.addLayout(filter_row)
 
-        # Left side: Stack between Table and EmptyStateCard
-        body = QHBoxLayout()
-        body.setSpacing(14)
-
+        # Stack between Table and EmptyStateCard
         self._left_stack = QStackedWidget()
 
-        self._table = QTableWidget(0, 5)
+        self._table = QTableWidget(0, 4)
         self._table.setHorizontalHeaderLabels(
-            ["Name", "Website", "Username", "Category", "Strength"]
+            ["Name", "Website", "Category", "Strength"]
         )
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
+        self._table.setCursor(Qt.CursorShape.PointingHandCursor)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(40)
         hdr = self._table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         self._table.itemSelectionChanged.connect(self._on_selection_changed)
+        self._table.cellClicked.connect(lambda _r, _c: self._open_selected_detail())
         self._table.itemDoubleClicked.connect(self._on_double_click)
 
         self._empty_state = EmptyStateCard(
@@ -116,25 +120,32 @@ class PasswordListView(QWidget):
         )
         self._empty_state.action_clicked.connect(self._on_empty_action)
 
-        self._table_page = QWidget()
-        table_page_layout = QVBoxLayout(self._table_page)
-        table_page_layout.setContentsMargins(0, 0, 0, 0)
+        self._table_page, table_page_layout = make_card()
+        table_page_layout.setContentsMargins(16, 16, 16, 16)
         table_page_layout.setSpacing(12)
         table_page_layout.addWidget(self._table, 1)
 
         self._btn_add = QPushButton("+ Add Login")
         self._btn_add.setObjectName("PrimaryButton")
         self._btn_add.clicked.connect(self.add_requested.emit)
-        table_page_layout.addWidget(self._btn_add, alignment=Qt.AlignmentFlag.AlignLeft)
+        table_page_layout.addWidget(self._btn_add, alignment=Qt.AlignmentFlag.AlignHCenter)
 
         self._left_stack.addWidget(self._table_page)
         self._left_stack.addWidget(self._empty_state)
-        body.addWidget(self._left_stack, 3)
+        list_page_layout.addWidget(self._left_stack, 1)
 
-        # Detail card
+        # Detail page (opened only when an entry is clicked)
+        self._detail_page = QWidget()
+        detail_page_layout = QVBoxLayout(self._detail_page)
+        detail_page_layout.setContentsMargins(0, 0, 0, 0)
+        detail_page_layout.setSpacing(12)
+
+        self._btn_back = QPushButton("← Back")
+        self._btn_back.clicked.connect(self._back_to_list)
+        detail_page_layout.addWidget(self._btn_back, alignment=Qt.AlignmentFlag.AlignLeft)
+
         detail_card, detail_layout = make_card()
-        detail_card.setMinimumWidth(310)
-        detail_card.setMaximumWidth(370)
+        detail_card.setMaximumWidth(620)
 
         detail_top = QHBoxLayout()
         self._detail_badge = QLabel("CK")
@@ -221,8 +232,12 @@ class PasswordListView(QWidget):
         detail_layout.addLayout(action_row2)
         detail_layout.addLayout(action_row3)
 
-        body.addWidget(detail_card, 2)
-        root.addLayout(body, 1)
+        detail_page_layout.addWidget(detail_card)
+        detail_page_layout.addStretch()
+
+        self._view_stack.addWidget(self._list_page)
+        self._view_stack.addWidget(self._detail_page)
+        root.addWidget(self._view_stack, 1)
 
     def set_mode(
         self,
@@ -235,7 +250,32 @@ class PasswordListView(QWidget):
         self._title_lbl.setText("Favorites" if favorites_only else "All Passwords")
         if initial_query:
             self._search_input.setText(initial_query)
+        saved_sort = self._sort_by_mode.get(favorites_only, "updated_at DESC")
+        self._sort_combo.blockSignals(True)
+        idx = self._sort_combo.findData(saved_sort)
+        if idx >= 0:
+            self._sort_combo.setCurrentIndex(idx)
+        self._sort_combo.blockSignals(False)
+        self._back_to_list()
         self.refresh(select_category_id=category_id)
+
+    def _on_sort_changed(self) -> None:
+        self._sort_by_mode[self._favorites_only] = str(
+            self._sort_combo.currentData() or "updated_at DESC"
+        )
+        self._reload_table()
+
+    def _open_selected_detail(self) -> None:
+        acc = self._selected_account()
+        if acc is not None:
+            self._on_selection_changed()
+            self._view_stack.setCurrentWidget(self._detail_page)
+
+    def _back_to_list(self) -> None:
+        self._detail_revealed = False
+        self._btn_reveal.setText("Show Password")
+        self._detail_pwd.setText("••••••••••••")
+        self._view_stack.setCurrentWidget(self._list_page)
 
     def refresh(self, select_category_id: int | None = None) -> None:
         current_cat = (
@@ -260,6 +300,7 @@ class PasswordListView(QWidget):
             item = self._table.item(row, 0)
             if item and item.data(Qt.ItemDataRole.UserRole) == account_id:
                 self._table.selectRow(row)
+                self._open_selected_detail()
                 break
 
     def _reload_table(self) -> None:
@@ -285,17 +326,18 @@ class PasswordListView(QWidget):
 
             self._table.setItem(row, 0, title_item)
             self._table.setItem(row, 1, QTableWidgetItem(site_text))
-            self._table.setItem(row, 2, QTableWidgetItem(acc.username))
-            self._table.setItem(row, 3, QTableWidgetItem(acc.category_name))
-            self._table.setItem(row, 4, QTableWidgetItem(strength.label))
+            self._table.setItem(row, 2, QTableWidgetItem(acc.category_name))
+            self._table.setItem(row, 3, QTableWidgetItem(strength.label))
 
         if accounts:
             self._left_stack.setCurrentWidget(self._table_page)
-            self._table.selectRow(0)
+            self._table.clearSelection()
+            self._clear_details()
         else:
             self._update_empty_state(query=query.strip(), category_id=category_id)
             self._left_stack.setCurrentWidget(self._empty_state)
             self._clear_details()
+            self._view_stack.setCurrentWidget(self._list_page)
 
     def _update_empty_state(self, *, query: str, category_id: int | None) -> None:
         if query or category_id is not None:
@@ -422,11 +464,6 @@ class PasswordListView(QWidget):
         acc = self._selected_account()
         if acc is None:
             return
-        grant = MasterPasswordDialog.request_grant(
-            self, self._auth, f"permanently delete '{acc.title}'"
-        )
-        if grant is None:
-            return
         reply = QMessageBox.question(
             self,
             "Delete Login",
@@ -437,8 +474,9 @@ class PasswordListView(QWidget):
         if reply != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._service.delete_account(acc.id, reauth_grant=grant)
+            self._service.delete_account(acc.id)
             self._reload_table()
+            self._back_to_list()
             self.status_message.emit(f"Deleted '{acc.title}'.")
         except VaultError as exc:
             QMessageBox.critical(self, "Could Not Delete Login", str(exc))

@@ -3,15 +3,45 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from src.core.authentication import ReauthGrant, VaultAuthManager
-from src.core.database import AccountRecord, CategoryRecord
-from src.core.exceptions import ValidationError
+from src.core.database import AccountRecord, CategoryRecord, VaultDatabase
+from src.core.exceptions import DuplicateRecordError, ValidationError
 from src.utils.security import analyze_password_strength
 
 logger = logging.getLogger("cobaltkey.service")
+
+_EPOCH_MIN = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _parse_timestamp_safe(raw: str) -> datetime:
+    """Parse an ISO-8601 timestamp safely, falling back to UTC min on missing/invalid values."""
+    if not raw or not isinstance(raw, str):
+        return _EPOCH_MIN
+    try:
+        dt = datetime.fromisoformat(raw.strip())
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except (ValueError, TypeError):
+        return _EPOCH_MIN
+
+
+def sort_accounts(accounts: list[AccountRecord], order_by: str = "updated_at DESC") -> list[AccountRecord]:
+    """Return a newly sorted list of AccountRecord items without mutating the database."""
+    if order_by == "title ASC":
+        return sorted(accounts, key=lambda a: ((a.title or "").strip().casefold(), a.id))
+    if order_by == "title DESC":
+        return sorted(accounts, key=lambda a: ((a.title or "").strip().casefold(), a.id), reverse=True)
+    if order_by == "updated_at ASC":
+        return sorted(accounts, key=lambda a: (_parse_timestamp_safe(a.updated_at), a.id))
+    if order_by == "updated_at DESC":
+        return sorted(accounts, key=lambda a: (_parse_timestamp_safe(a.updated_at), a.id), reverse=True)
+    return list(accounts)
 
 
 @dataclass(frozen=True)
@@ -75,6 +105,15 @@ class PasswordManagerService:
             password=password,
             notes=notes,
         )
+        self._auth.ensure_not_auth_credential(password)
+        self._ensure_no_duplicate_account(
+            db,
+            title=clean_title,
+            website_name=clean_site_name,
+            website_url=clean_url,
+            username=clean_user,
+            password=password,
+        )
         account_id = db.add_account(
             title=clean_title,
             website_name=clean_site_name,
@@ -102,12 +141,15 @@ class PasswordManagerService:
         order_by: str = "updated_at DESC",
     ) -> list[AccountRecord]:
         db = self._auth.get_database()
-        return db.list_accounts(
+        rows = db.list_accounts(
             query=query,
             category_id=category_id,
             favorites_only=favorites_only,
             order_by=order_by,
         )
+        if order_by in ("title ASC", "title DESC", "updated_at ASC", "updated_at DESC"):
+            return sort_accounts(rows, order_by=order_by)
+        return rows
 
     def update_account(
         self,
@@ -121,10 +163,7 @@ class PasswordManagerService:
         notes: str = "",
         category_id: int | None = None,
         is_favorite: bool = False,
-        reauth_grant: ReauthGrant | None = None,
-        master_password: str | None = None,
     ) -> AccountRecord:
-        self._auth.require_reauth(reauth_grant=reauth_grant, master_password=master_password)
         db = self._auth.get_database()
         clean_title, clean_site_name, clean_url, clean_user, clean_notes = self._validate_account_fields(
             title=title,
@@ -133,6 +172,16 @@ class PasswordManagerService:
             username=username,
             password=password,
             notes=notes,
+        )
+        self._auth.ensure_not_auth_credential(password)
+        self._ensure_no_duplicate_account(
+            db,
+            title=clean_title,
+            website_name=clean_site_name,
+            website_url=clean_url,
+            username=clean_user,
+            password=password,
+            exclude_account_id=account_id,
         )
         db.update_account(
             account_id,
@@ -155,14 +204,7 @@ class PasswordManagerService:
         db.set_favorite(account_id, not acc.is_favorite)
         return db.get_account(account_id)
 
-    def delete_account(
-        self,
-        account_id: int,
-        *,
-        reauth_grant: ReauthGrant | None = None,
-        master_password: str | None = None,
-    ) -> None:
-        self._auth.require_reauth(reauth_grant=reauth_grant, master_password=master_password)
+    def delete_account(self, account_id: int) -> None:
         db = self._auth.get_database()
         db.delete_account(account_id)
         db.record_audit_event("ACCOUNT_DELETED", f"Deleted account id={account_id}")
@@ -296,10 +338,12 @@ class PasswordManagerService:
         clean_user = username.strip()
         clean_notes = notes.strip()
 
-        if not clean_title and clean_site:
-            clean_title = clean_site
+        if not clean_site:
+            raise ValidationError(
+                "Website/App Name is required. Please enter a name before saving."
+            )
         if not clean_title:
-            raise ValidationError("Please enter a title or website name for this login.")
+            clean_title = clean_site
         if not clean_user:
             raise ValidationError("Please enter a username or email address.")
         if not password:
@@ -314,3 +358,45 @@ class PasswordManagerService:
             raise ValidationError("Password exceeds maximum length of 1024 characters.")
 
         return clean_title, clean_site, clean_url, clean_user, clean_notes
+
+    @staticmethod
+    def _ensure_no_duplicate_account(
+        db: VaultDatabase,
+        *,
+        title: str,
+        website_name: str,
+        website_url: str,
+        username: str,
+        password: str,
+        exclude_account_id: int | None = None,
+    ) -> None:
+        norm_user = username.strip().casefold()
+        norm_title = title.strip().casefold()
+        norm_site = (website_name or title).strip().casefold()
+        norm_url = website_url.strip().rstrip("/").casefold()
+        candidate_pwd_bytes = password.encode("utf-8")
+
+        for existing in db.list_accounts():
+            if exclude_account_id is not None and existing.id == exclude_account_id:
+                continue
+
+            if secrets.compare_digest(existing.password.encode("utf-8"), candidate_pwd_bytes):
+                raise DuplicateRecordError(
+                    "This password is already in use by another saved login. Please choose a unique password."
+                )
+
+            if existing.username.strip().casefold() != norm_user:
+                continue
+
+            ex_title = existing.title.strip().casefold()
+            ex_site = (existing.website_name or existing.title).strip().casefold()
+            ex_url = existing.website_url.strip().rstrip("/").casefold()
+
+            same_url = bool(norm_url and ex_url and norm_url == ex_url)
+            same_app = bool(norm_site and ex_site and norm_site == ex_site) or (
+                bool(norm_title and ex_title and norm_title == ex_title)
+            )
+            if same_url or same_app:
+                raise DuplicateRecordError(
+                    "An account with this username already exists for this website or app."
+                )

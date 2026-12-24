@@ -128,12 +128,12 @@ def test_multi_account_isolation_and_deletion_with_backup(
     auth1 = account_manager.create_vault_auth_manager(p1.account_id)
     auth1.create_vault(STRONG_MASTER_PWD, STRONG_MASTER_PWD)
     svc1 = PasswordManagerService(auth1)
-    svc1.add_account(title="User1Secret", username="u1", password="U1!Password#99")
+    svc1.add_account(title="User1Secret", website_name="User1Secret", username="u1", password="U1!Password#99")
 
     auth2 = account_manager.create_vault_auth_manager(p2.account_id)
     auth2.create_vault(STRONG_MASTER_PWD_2, STRONG_MASTER_PWD_2)
     svc2 = PasswordManagerService(auth2)
-    svc2.add_account(title="User2Secret", username="u2", password="U2!Password#99")
+    svc2.add_account(title="User2Secret", website_name="User2Secret", username="u2", password="U2!Password#99")
 
     assert len(svc1.list_accounts()) == 1
     assert svc1.list_accounts()[0].title == "User1Secret"
@@ -184,3 +184,67 @@ def test_multi_account_isolation_and_deletion_with_backup(
     restored_svc = PasswordManagerService(restored_auth)
     assert restored_svc.list_accounts()[0].password == "U1!Password#99"
     restored_auth.lock()
+
+
+def test_prevent_saving_master_or_account_password_in_vault(
+    account_manager: AccountManager,
+) -> None:
+    profile = account_manager.register_account(
+        "Guard User", "guard@example.com", STRONG_ACCOUNT_PWD, STRONG_ACCOUNT_PWD
+    )
+    auth = account_manager.create_vault_auth_manager(profile.account_id)
+    auth.create_vault(STRONG_MASTER_PWD, STRONG_MASTER_PWD)
+    svc = PasswordManagerService(auth)
+
+    # Saving Master Password as a vault entry must be rejected
+    with pytest.raises(PasswordSeparationError):
+        svc.add_account(
+            title="Self Master",
+            website_name="Self Master",
+            username="guard@example.com",
+            password=STRONG_MASTER_PWD,
+        )
+
+    # Saving Account Password as a vault entry must be rejected
+    with pytest.raises(PasswordSeparationError):
+        svc.add_account(
+            title="Self Account",
+            website_name="Self Account",
+            username="guard@example.com",
+            password=STRONG_ACCOUNT_PWD,
+        )
+    assert len(svc.list_accounts()) == 0
+
+    # Unrelated password is accepted
+    saved = svc.add_account(
+        title="GitHub",
+        website_name="GitHub",
+        username="guard@example.com",
+        password="Unrelated!Vault#Password1",
+    )
+    assert len(svc.list_accounts()) == 1
+
+    # Editing an existing entry to Master Password or Account Password is rejected
+    with pytest.raises(PasswordSeparationError):
+        svc.update_account(
+            saved.id,
+            title="GitHub",
+            website_name="GitHub",
+            username="guard@example.com",
+            password=STRONG_MASTER_PWD,
+        )
+    with pytest.raises(PasswordSeparationError):
+        svc.update_account(
+            saved.id,
+            title="GitHub",
+            website_name="GitHub",
+            username="guard@example.com",
+            password=STRONG_ACCOUNT_PWD,
+        )
+    assert svc.get_account(saved.id).password == "Unrelated!Vault#Password1"
+
+    # Normal lock/unlock still works
+    auth.lock()
+    auth.unlock_vault(STRONG_MASTER_PWD)
+    assert auth.is_unlocked
+    auth.lock()

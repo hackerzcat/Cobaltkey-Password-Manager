@@ -119,6 +119,39 @@ def get_default_backup_dir(data_dir: Path) -> Path:
     return data_dir / BACKUP_DIR_NAME
 
 
+def get_user_backup_dialog_dir() -> Path:
+    """Return a generic, user-friendly directory for backup save/restore dialogs.
+
+    Prefers Downloads, then Documents, then the user's home directory.
+    Uses Qt's QStandardPaths when available for native Windows/macOS/Linux resolution.
+    """
+    candidates: list[Path] = []
+    try:
+        from PySide6.QtCore import QStandardPaths
+
+        for loc in (
+            QStandardPaths.StandardLocation.DownloadLocation,
+            QStandardPaths.StandardLocation.DocumentsLocation,
+            QStandardPaths.StandardLocation.HomeLocation,
+        ):
+            raw = QStandardPaths.writableLocation(loc)
+            if raw:
+                candidates.append(Path(raw))
+    except ImportError:
+        pass
+
+    home = Path.home()
+    candidates.extend([home / "Downloads", home / "Documents", home])
+
+    for candidate in candidates:
+        try:
+            if candidate.exists() and candidate.is_dir():
+                return candidate
+        except OSError:
+            continue
+    return home
+
+
 def get_legacy_db_path() -> Path:
     """Return the legacy passwords.db path used by the original Tkinter script."""
     system = platform.system()

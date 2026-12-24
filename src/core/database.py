@@ -531,8 +531,10 @@ class VaultDatabase:
         conn = self._require_conn()
         allowed_orders = {
             "updated_at DESC": "a.updated_at DESC, a.id DESC",
+            "updated_at ASC": "a.updated_at ASC, a.id ASC",
             "created_at DESC": "a.created_at DESC, a.id DESC",
             "title ASC": "a.title COLLATE NOCASE ASC, a.id ASC",
+            "title DESC": "a.title COLLATE NOCASE DESC, a.id DESC",
         }
         order_clause = allowed_orders.get(order_by, "a.updated_at DESC, a.id DESC")
 

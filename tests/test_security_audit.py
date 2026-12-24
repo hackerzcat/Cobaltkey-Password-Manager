@@ -140,7 +140,7 @@ def test_safe_migration_from_legacy_layout_preserves_all_data(tmp_path: Path) ->
     mgr_tmp = accounts_old.create_vault_auth_manager(profile.account_id)
     mgr_tmp.create_vault(STRONG_MASTER_PWD, STRONG_MASTER_PWD)
     svc_tmp = PasswordManagerService(mgr_tmp)
-    svc_tmp.add_account(title="MigratedLogin", username="mig_u", password="Mig!Password#1")
+    svc_tmp.add_account(title="MigratedLogin", website_name="MigratedLogin", username="mig_u", password="Mig!Password#1")
     mgr_tmp.lock(reason="prep_migration")
 
     (legacy_dir / ".reg.dat").replace(legacy_dir / "accounts.json")

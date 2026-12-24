@@ -25,6 +25,7 @@ from src.core.backup import BackupInfo, inspect_backup, restore_encrypted_backup
 from src.core.exceptions import VaultError
 from src.ui.icons import make_app_pixmap
 from src.ui.widgets import BannerBox, PasswordStrengthMeter, SecretLineEdit, apply_card_shadow
+from src.utils.paths import get_user_backup_dialog_dir
 from src.utils.security import (
     ACCOUNT_PASSWORD_MIN_LENGTH,
     MASTER_PASSWORD_MIN_LENGTH,
@@ -76,7 +77,7 @@ class WelcomeView(QWidget):
         self._legacy_banner.hide()
 
         features = QLabel(
-            "• Two separate keys: an Account Password for sign-in & backups, and a Master Password for your vault\n"
+            "• Two separate keys: an Account Password for account setup & backups, and a Master Password for your vault\n"
             "• 100% local storage — works offline with no cloud tracking or subscriptions\n"
             "• Built-in password generator, health checks, and verified encrypted backups"
         )
@@ -251,9 +252,10 @@ class RegisterAccountView(QWidget):
 
 
 class AccountLoginView(QWidget):
-    """Account sign-in screen verifying Email + Account Password."""
+    """Vault unlock screen for returning users, requiring only the Master Password."""
 
-    signed_in = Signal(object)  # AccountProfile
+    signed_in = Signal(object)  # AccountProfile (used when vault is not yet initialized)
+    vault_unlocked = Signal(object, object)  # AccountProfile, VaultAuthManager
     create_account_requested = Signal()
     restore_requested = Signal()
 
@@ -277,11 +279,11 @@ class AccountLoginView(QWidget):
         logo.setPixmap(make_app_pixmap(64))
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        title = QLabel("Sign In to CobaltKey")
+        title = QLabel("Unlock CobaltKey")
         title.setObjectName("PageTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        sub = QLabel("Enter your email and Account Password to access your vault.")
+        sub = QLabel("Enter your Master Password to unlock your vault.")
         sub.setObjectName("PageSubtitle")
         sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
         sub.setWordWrap(True)
@@ -293,7 +295,7 @@ class AccountLoginView(QWidget):
         self._email_input = QLineEdit()
         self._email_input.setPlaceholderText("Email address")
 
-        self._pwd_input = SecretLineEdit("Account password")
+        self._pwd_input = SecretLineEdit("Enter your Master Password")
         self._pwd_input.input.returnPressed.connect(self._attempt_sign_in)
 
         self._error_lbl = QLabel("")
@@ -301,7 +303,7 @@ class AccountLoginView(QWidget):
         self._error_lbl.setWordWrap(True)
         self._error_lbl.hide()
 
-        self._btn_sign_in = QPushButton("Sign In")
+        self._btn_sign_in = QPushButton("Unlock Vault")
         self._btn_sign_in.setObjectName("PrimaryButton")
         self._btn_sign_in.clicked.connect(self._attempt_sign_in)
 
@@ -320,7 +322,7 @@ class AccountLoginView(QWidget):
         layout.addWidget(self._saved_combo)
         layout.addWidget(QLabel("Email Address"))
         layout.addWidget(self._email_input)
-        layout.addWidget(QLabel("Account Password"))
+        layout.addWidget(QLabel("Master Password"))
         layout.addWidget(self._pwd_input)
         layout.addWidget(self._error_lbl)
         layout.addSpacing(4)
@@ -359,13 +361,28 @@ class AccountLoginView(QWidget):
 
     def _attempt_sign_in(self) -> None:
         self._error_lbl.hide()
-        try:
-            profile = self._accounts.authenticate(
-                self._email_input.text(),
-                self._pwd_input.text(),
-            )
+        email = self._email_input.text().strip().lower()
+        if not email:
+            self._error_lbl.setText("Please enter your email address.")
+            self._error_lbl.show()
+            return
+
+        profile = self._accounts.get_account_by_email(email)
+        if profile is None:
+            self._error_lbl.setText("No account found with that email address.")
+            self._error_lbl.show()
+            return
+
+        auth = self._accounts.create_vault_auth_manager(profile.account_id)
+        if not auth.vault_exists():
             self._pwd_input.clear()
             self.signed_in.emit(profile)
+            return
+
+        try:
+            auth.unlock_vault(self._pwd_input.text())
+            self._pwd_input.clear()
+            self.vault_unlocked.emit(profile, auth)
         except VaultError as exc:
             self._error_lbl.setText(str(exc))
             self._error_lbl.show()
@@ -515,7 +532,6 @@ class UnlockVaultView(QWidget):
 
     unlocked = Signal()
     sign_out_requested = Signal()
-    delete_account_requested = Signal()
     restore_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -568,10 +584,6 @@ class UnlockVaultView(QWidget):
         secondary_row.addWidget(btn_sign_out)
         secondary_row.addWidget(btn_restore)
 
-        btn_delete = QPushButton("Delete This Account...")
-        btn_delete.setObjectName("LinkButton")
-        btn_delete.clicked.connect(self.delete_account_requested.emit)
-
         layout.addWidget(logo)
         layout.addWidget(title)
         layout.addWidget(self._user_lbl)
@@ -581,7 +593,6 @@ class UnlockVaultView(QWidget):
         layout.addSpacing(4)
         layout.addWidget(self._btn_unlock)
         layout.addLayout(secondary_row)
-        layout.addWidget(btn_delete, alignment=Qt.AlignmentFlag.AlignCenter)
         root.addWidget(card)
 
     def set_context(self, profile: AccountProfile, auth_manager: VaultAuthManager) -> None:
@@ -723,7 +734,7 @@ class RestoreBackupDialog(QDialog):
 
     def _browse(self) -> None:
         self._error_lbl.hide()
-        start_dir = str(self._accounts.data_dir)
+        start_dir = str(get_user_backup_dialog_dir())
         chosen, _ = QFileDialog.getOpenFileName(
             self,
             "Select Encrypted Backup",

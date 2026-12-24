@@ -34,7 +34,6 @@ class PasswordFormView(QWidget):
         super().__init__(parent)
         self._service = service
         self._editing_account_id: int | None = None
-        self._reauth_grant: ReauthGrant | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 24)
@@ -87,7 +86,7 @@ class PasswordFormView(QWidget):
         self._error_lbl.hide()
 
         form.addRow("Name *", self._title_input)
-        form.addRow("Website or App", self._site_name_input)
+        form.addRow("Website or App *", self._site_name_input)
         form.addRow("Website URL", self._site_url_input)
         form.addRow("Username / Email *", self._username_input)
         form.addRow("Password *", pwd_row)
@@ -115,7 +114,6 @@ class PasswordFormView(QWidget):
 
     def load_for_add(self) -> None:
         self._editing_account_id = None
-        self._reauth_grant = None
         self._title_lbl.setText("Add New Login")
         self._sub_lbl.setText("Store a new website or app login in your vault.")
         self._btn_save.setText("Save Login")
@@ -131,11 +129,8 @@ class PasswordFormView(QWidget):
         self._strength.update_password("")
         self._title_input.setFocus()
 
-    def load_for_edit(
-        self, account: AccountRecord, reauth_grant: ReauthGrant | None = None
-    ) -> None:
+    def load_for_edit(self, account: AccountRecord) -> None:
         self._editing_account_id = account.id
-        self._reauth_grant = reauth_grant
         self._title_lbl.setText(f"Edit Login: {account.title}")
         self._sub_lbl.setText("Update the saved credentials or notes for this login.")
         self._btn_save.setText("Save Changes")
@@ -185,10 +180,8 @@ class PasswordFormView(QWidget):
             else:
                 acc = self._service.update_account(
                     self._editing_account_id,
-                    reauth_grant=self._reauth_grant,
                     **kwargs,
                 )
-                self._reauth_grant = None
             self._password_input.clear()
             self.saved.emit(acc.id)
         except VaultError as exc:

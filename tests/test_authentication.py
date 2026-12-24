@@ -73,7 +73,7 @@ def test_manual_and_automatic_vault_locking(
     unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
 ) -> None:
     auth, service = unlocked_vault
-    acc = service.add_account(title="GitHub", username="alice", password="Secret!Password9")
+    acc = service.add_account(title="GitHub", website_name="GitHub", username="alice", password="Secret!Password9")
     assert acc.id > 0
 
     auth.lock(reason="manual")
@@ -119,7 +119,7 @@ def test_master_password_change_and_key_rotation(
     vault_dir: Path, unlocked_vault: tuple[VaultAuthManager, PasswordManagerService]
 ) -> None:
     auth, service = unlocked_vault
-    acc = service.add_account(title="Bank", username="u1", password="Bank!Secret#1")
+    acc = service.add_account(title="Bank", website_name="Bank", username="u1", password="Bank!Secret#1")
     old_meta = auth.get_metadata()
 
     with pytest.raises(AuthenticationError):
@@ -174,40 +174,37 @@ def test_reauth_grant_single_use_and_bypass_prevention(
     from src.core.authentication import ReauthGrant
 
     auth, service = unlocked_vault
-    acc = service.add_account(title="Email", username="u@example.com", password="Mail!Password#1")
+    acc = service.add_account(title="Email", website_name="Email", username="u@example.com", password="Mail!Password#1")
 
     # Wrong master password must be rejected and not issue a grant
     with pytest.raises(AuthenticationError):
         auth.authorize_sensitive_action("Wrong!Master#Pwd")
 
-    # Forged grant must be rejected
+    # Forged grant must be rejected by require_reauth
     with pytest.raises(AuthenticationError):
-        service.update_account(
-            acc.id,
-            title="Hacked",
-            username="u@example.com",
-            password="Mail!Password#1",
-            reauth_grant=ReauthGrant(token="forged-token"),
-        )
+        auth.require_reauth(reauth_grant=ReauthGrant(token="forged-token"))
 
     # Valid grant succeeds once and cannot be replayed
     grant = auth.authorize_sensitive_action(STRONG_MASTER_PWD)
-    updated = service.update_account(
-        acc.id,
-        title="Email Work",
-        username="u@example.com",
-        password="Mail!Password#1",
-        reauth_grant=grant,
-    )
-    assert updated.title == "Email Work"
-
+    auth.require_reauth(reauth_grant=grant)
     with pytest.raises(AuthenticationError):
-        service.delete_account(acc.id, reauth_grant=grant)
+        auth.require_reauth(reauth_grant=grant)
 
     # Locking invalidates any unused grant
     unused_grant = auth.authorize_sensitive_action(STRONG_MASTER_PWD)
     auth.lock(reason="manual")
     auth.unlock_vault(STRONG_MASTER_PWD)
     with pytest.raises(AuthenticationError):
-        service.delete_account(acc.id, reauth_grant=unused_grant)
-    assert service.get_account(acc.id).title == "Email Work"
+        auth.require_reauth(reauth_grant=unused_grant)
+
+    # Editing and deleting saved entries work directly once vault is unlocked
+    updated = service.update_account(
+        acc.id,
+        title="Email Work",
+        website_name="Email",
+        username="u@example.com",
+        password="Mail!Password#1",
+    )
+    assert updated.title == "Email Work"
+    service.delete_account(acc.id)
+    assert len(service.list_accounts()) == 0

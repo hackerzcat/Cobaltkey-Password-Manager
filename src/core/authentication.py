@@ -28,6 +28,7 @@ from src.core.encryption import (
 )
 from src.core.exceptions import (
     AuthenticationError,
+    PasswordSeparationError,
     ValidationError,
     VaultAlreadyExistsError,
     VaultCorruptedError,
@@ -399,6 +400,23 @@ class VaultAuthManager:
         self._cooldown_until = 0.0
         self.touch_activity()
         return True
+
+    def ensure_not_auth_credential(self, candidate_password: str) -> None:
+        """Reject any vault password entry matching the Master Password or Account Password."""
+        if not candidate_password:
+            return
+        metadata = self.get_metadata()
+        if verify_password_verifier(metadata.verifier, candidate_password):
+            raise PasswordSeparationError(
+                "CobaltKey authentication passwords cannot be saved as regular password entries."
+            )
+        if self._password_distinct_validator is not None:
+            try:
+                self._password_distinct_validator(candidate_password)
+            except PasswordSeparationError as exc:
+                raise PasswordSeparationError(
+                    "CobaltKey authentication passwords cannot be saved as regular password entries."
+                ) from exc
 
     def authorize_sensitive_action(
         self, master_password: str, ttl_seconds: float = 300.0

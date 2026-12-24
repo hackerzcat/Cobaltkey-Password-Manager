@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QProgressBar,
@@ -28,7 +27,6 @@ class DashboardView(QWidget):
     """Overview screen with in-place password details and edit handoff."""
 
     quick_add_requested = Signal()
-    search_requested = Signal(str)
     edit_requested = Signal(int)
     status_message = Signal(str)
 
@@ -62,8 +60,7 @@ class DashboardView(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(18)
 
-        # Header + Search
-        header = QHBoxLayout()
+        # Header
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
         self._title_lbl = QLabel("Vault Overview")
@@ -72,18 +69,7 @@ class DashboardView(QWidget):
         self._subtitle_lbl.setObjectName("PageSubtitle")
         title_box.addWidget(self._title_lbl)
         title_box.addWidget(self._subtitle_lbl)
-
-        self._search_input = QLineEdit()
-        self._search_input.setPlaceholderText("Search logins, websites, or usernames...")
-        self._search_input.setMaximumWidth(320)
-        self._search_input.returnPressed.connect(
-            lambda: self.search_requested.emit(self._search_input.text())
-        )
-
-        header.addLayout(title_box)
-        header.addStretch()
-        header.addWidget(self._search_input)
-        root.addLayout(header)
+        root.addLayout(title_box)
 
         # Stat Cards Row
         stats_grid = QGridLayout()
@@ -167,7 +153,7 @@ class DashboardView(QWidget):
         self._btn_add.clicked.connect(self.quick_add_requested.emit)
 
         lists_outer.addLayout(lists_row, 1)
-        lists_outer.addWidget(self._btn_add, alignment=Qt.AlignmentFlag.AlignLeft)
+        lists_outer.addWidget(self._btn_add, alignment=Qt.AlignmentFlag.AlignHCenter)
         root.addWidget(self._lists_widget, 1)
         return page
 
