@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT_MARKER_FILES = (
     Path("build_scripts") / "build_production.py",
     Path("src") / "__init__.py",
-    Path("installer") / "linux_installer" / "CobaltKey.spec",
+    Path("build_scripts") / "linux" / "CobaltKey.spec",
 )
 
 
@@ -36,7 +36,7 @@ def _resolve_project_root() -> Path:
         f"'{script_path}'.\n"
         "Missing required directory/file: 'build_scripts/build_production.py'.\n"
         "Run this script from its location inside the CobaltKey repository, for example:\n"
-        "  python3 /path/to/cobaltkey/installer/linux_installer/build_deb.py",
+        "  python3 /path/to/cobaltkey/build_scripts/linux/build_deb.py",
         file=sys.stderr,
     )
     raise SystemExit(1)
@@ -106,7 +106,7 @@ def assemble_deb_tree(
     arch: str = "amd64",
 ) -> Path:
     """Assemble the Debian package filesystem tree in `deb_root`."""
-    desktop_src = ROOT / "installer" / "linux_installer" / "cobaltkey.desktop"
+    desktop_src = ROOT / "build_scripts" / "linux" / "cobaltkey.desktop"
     icon_src = ROOT / "assets" / "icons" / "cobaltkey.png"
     for required in (bundle_dir / "CobaltKey", desktop_src, icon_src):
         if not required.exists():

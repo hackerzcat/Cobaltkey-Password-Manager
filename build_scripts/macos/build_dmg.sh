@@ -21,7 +21,7 @@ export PYTHONOPTIMIZE=2
 pyinstaller --noconfirm --clean \
   --workpath "$STAGE_DIR/work" \
   --distpath "$STAGE_DIR/dist" \
-  installer/macos_installer/CobaltKey.spec
+  build_scripts/macos/CobaltKey.spec
 
 APP_BUNDLE="$STAGE_DIR/dist/CobaltKey.app"
 DMG_PATH="$RELEASE_DIR/CobaltKey-1.0.0-macOS.dmg"

@@ -7,7 +7,6 @@ on:
       - main
     paths:
       - "src/**"
-      - "installer/linux_installer/**"
       - "build_scripts/**"
       - "requirements*.txt"
       - "pyproject.toml"
@@ -46,7 +45,7 @@ jobs:
         run: xvfb-run -a .venv-linux/bin/pytest -q
 
       - name: Build Debian package
-        run: .venv-linux/bin/python installer/linux_installer/build_deb.py
+        run: .venv-linux/bin/python build_scripts/linux/build_deb.py
 
       - name: Verify Debian package metadata & contents
         run: |
@@ -59,7 +58,7 @@ jobs:
           test "$(dpkg-deb -f "$DEB_FILE" Architecture)" = "amd64"
           dpkg-deb --info "$DEB_FILE"
           dpkg-deb --contents "$DEB_FILE"
-          desktop-file-validate installer/linux_installer/cobaltkey.desktop
+          desktop-file-validate build_scripts/linux/cobaltkey.desktop
 
       - name: Install .deb and verify runtime, launcher, and uninstall
         run: |

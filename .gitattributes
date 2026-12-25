@@ -3,8 +3,8 @@
 # Enforce LF line endings for Linux packaging files and Unix shell scripts
 *.sh text eol=lf
 *.desktop text eol=lf
-installer/linux_installer/*.py text eol=lf
-installer/linux_installer/*.spec text eol=lf
+build_scripts/linux/*.py text eol=lf
+build_scripts/linux/*.spec text eol=lf
 
 # Binary files
 *.deb binary

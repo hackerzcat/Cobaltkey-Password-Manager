@@ -21,10 +21,10 @@ from build_scripts.prepare_prod_src import obfuscate_source_tree  # noqa: E402
 def _spec_for_platform() -> Path:
     system = platform.system()
     if system == "Windows":
-        return ROOT / "installer" / "windows_installer" / "CobaltKey.spec"
+        return ROOT / "build_scripts" / "windows" / "CobaltKey.spec"
     if system == "Darwin":
-        return ROOT / "installer" / "macos_installer" / "CobaltKey.spec"
-    return ROOT / "installer" / "linux_installer" / "CobaltKey.spec"
+        return ROOT / "build_scripts" / "macos" / "CobaltKey.spec"
+    return ROOT / "build_scripts" / "linux" / "CobaltKey.spec"
 
 
 def verify_production_bundle(dist_dir: Path) -> None:

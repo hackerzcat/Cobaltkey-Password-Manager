@@ -7,7 +7,6 @@ on:
       - main
     paths:
       - "src/**"
-      - "installer/windows_installer/**"
       - "build_scripts/**"
       - "requirements*.txt"
       - "pyproject.toml"
@@ -49,7 +48,7 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\windows_installer\CobaltKey.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" build_scripts\windows\CobaltKey.iss
           if (-not (Test-Path "releases\windows\CobaltKey-Setup-1.0.0-win64.exe")) {
             throw "Installer EXE not generated"
           }

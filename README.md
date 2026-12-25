@@ -44,11 +44,19 @@ Running from source requires **Python 3.11 or newer** (tested on Python 3.12 and
 
 ## Installation
 
+End users should download and install CobaltKey exclusively from the official [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) page:
+
+- **Windows**: Download the `.exe` installer (`CobaltKey-Setup-1.0.0-win64.exe`).
+- **macOS**: Download the `.dmg` installer (`CobaltKey-1.0.0-macOS.dmg`).
+- **Linux**: Download the `.deb` installer (`cobaltkey_1.0.0_amd64.deb`).
+
+> **Note:** `.sh` and `.py` files in this repository (such as those under `build_scripts/`) are internal development and build scripts. They are **not** intended for normal end-user installation.
+
 CobaltKey installers are currently distributed as **unsigned builds**. Because they are not signed with a paid commercial certificate, your operating system may show a security prompt on first launch.
 
 ### Windows
 
-1. Download **`CobaltKey-Setup-1.0.0-win64.exe`** (or the portable **`CobaltKey-1.0.0-win64-portable.zip`**) from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) or `releases/windows/`.
+1. Download **`CobaltKey-Setup-1.0.0-win64.exe`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
 2. Double-click `CobaltKey-Setup-1.0.0-win64.exe`.
 3. **Windows SmartScreen Warning (Unsigned Build)**:
    - If Windows shows *"Windows protected your PC"*, click **More info**, then click **Run anyway** to start the setup wizard.
@@ -61,7 +69,7 @@ CobaltKey installers are currently distributed as **unsigned builds**. Because t
 
 ### macOS
 
-1. Download **`CobaltKey-1.0.0-macOS.dmg`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) or `releases/macos/`.
+1. Download **`CobaltKey-1.0.0-macOS.dmg`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
 2. Double-click the `.dmg` file and drag **`CobaltKey.app`** into the **Applications** folder.
 3. **Gatekeeper Warning (Unsigned Build)**:
    - Because `CobaltKey.app` is unsigned, macOS Gatekeeper may block double-clicking it on first launch.
@@ -75,7 +83,7 @@ CobaltKey installers are currently distributed as **unsigned builds**. Because t
 
 ### Linux (Debian / Ubuntu / Linux Mint)
 
-1. Download **`cobaltkey_1.0.0_amd64.deb`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) or `releases/linux/`.
+1. Download **`cobaltkey_1.0.0_amd64.deb`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
 2. Install using your graphical Software/Package Manager (double-click the `.deb` file and click **Install**), or install via terminal so `apt` resolves any required system libraries automatically:
    ```bash
    sudo apt update
@@ -88,7 +96,7 @@ CobaltKey installers are currently distributed as **unsigned builds**. Because t
   ```bash
   sudo apt remove cobaltkey
   ```
-- Uninstalling removes `/opt/cobaltkey`, `/usr/bin/cobaltkey`, the desktop entry, and icons while preserving your encrypted local vaults and backups in `~/.local/share/.ckdata`.
+- Uninstalling removes `/opt/cobaltkey`, `/usr/bin/cobaltkey`, the desktop entry, and icons while preserving your encrypted local vaults and backups in `~/.local/share/.ckdata` during upgrades, `remove`, and `purge`.
 
 For detailed packaging and troubleshooting steps, see [Installation & Packaging Guide](docs/INSTALLATION.md).
 
@@ -188,21 +196,21 @@ python -m src.main
 **Development & Packaging (`requirements-dev.txt`):**
 - `pytest==9.2.0`, `pytest-qt==4.5.0`, `pyinstaller==6.22.3`, `pip-audit==2.10.1`
 
-### Building Standalone Installers
+### Building Standalone Installers (Developers Only)
 
 - **Windows** (production bundle + Inno Setup 6 installer):
   ```powershell
   .\.venv\Scripts\python.exe build_scripts\build_production.py
-  & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\windows_installer\CobaltKey.iss
+  & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" build_scripts\windows\CobaltKey.iss
   ```
 - **macOS** (outputs `releases/macos/CobaltKey-1.0.0-macOS.dmg`):
   ```bash
-  chmod +x installer/macos_installer/build_dmg.sh
-  ./installer/macos_installer/build_dmg.sh
+  chmod +x build_scripts/macos/build_dmg.sh
+  ./build_scripts/macos/build_dmg.sh
   ```
 - **Linux** (outputs `releases/linux/cobaltkey_1.0.0_amd64.deb`):
   ```bash
-  python3 installer/linux_installer/build_deb.py
+  python3 build_scripts/linux/build_deb.py
   ```
 
 ---

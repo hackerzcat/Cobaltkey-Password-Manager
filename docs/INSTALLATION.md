@@ -8,9 +8,17 @@ All CobaltKey installers are distributed as **unsigned builds** (no commercial c
 
 ## End-User Installation
 
+End users should download installers exclusively from the official [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) page:
+
+- **Windows**: Download the `.exe` installer (`CobaltKey-Setup-1.0.0-win64.exe`).
+- **macOS**: Download the `.dmg` installer (`CobaltKey-1.0.0-macOS.dmg`).
+- **Linux**: Download the `.deb` installer (`cobaltkey_1.0.0_amd64.deb`).
+
+> **Note:** `.sh` and `.py` files in this repository are internal development and build scripts and are **not** intended for normal installation.
+
 ### Windows
 
-1. **Download**: Get **`CobaltKey-Setup-1.0.0-win64.exe`** (or **`CobaltKey-1.0.0-win64-portable.zip`** for portable use) from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) or `releases/windows/`.
+1. **Download**: Get **`CobaltKey-Setup-1.0.0-win64.exe`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
 2. **Run the Installer**: Double-click `CobaltKey-Setup-1.0.0-win64.exe`.
 3. **Windows SmartScreen Warning (Unsigned Build)**:
    - Because the installer is not signed with a commercial Authenticode certificate, Windows Defender SmartScreen may display *"Windows protected your PC"*.
@@ -25,7 +33,7 @@ All CobaltKey installers are distributed as **unsigned builds** (no commercial c
 
 ### macOS
 
-1. **Download**: Get **`CobaltKey-1.0.0-macOS.dmg`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) or `releases/macos/`.
+1. **Download**: Get **`CobaltKey-1.0.0-macOS.dmg`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
 2. **Install**: Double-click `CobaltKey-1.0.0-macOS.dmg` and drag **`CobaltKey.app`** into the **Applications** folder.
 3. **Gatekeeper Warning & Safe First Launch (Unsigned Build)**:
    - Because `CobaltKey.app` is unsigned and not notarized with an Apple Developer certificate, macOS Gatekeeper will block a normal double-click on first launch.
@@ -40,7 +48,7 @@ All CobaltKey installers are distributed as **unsigned builds** (no commercial c
 
 ### Linux (Debian / Ubuntu / Linux Mint)
 
-1. **Download**: Get **`cobaltkey_1.0.0_amd64.deb`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) or `releases/linux/`.
+1. **Download**: Get **`cobaltkey_1.0.0_amd64.deb`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
 2. **Install**:
    - **Graphical**: Double-click `cobaltkey_1.0.0_amd64.deb` and click **Install** in your Software/Package Manager.
    - **Terminal (Recommended)**: Install with `apt` so declared runtime dependencies are resolved automatically:
@@ -113,14 +121,14 @@ All build scripts stage sanitized source files in temporary directories and clea
 Compress-Archive -Path "dist\production\CobaltKey\*" -DestinationPath "releases\windows\CobaltKey-1.0.0-win64-portable.zip" -Force
 
 # 4. Build Inno Setup 6 installer (outputs releases/windows/CobaltKey-Setup-1.0.0-win64.exe)
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\windows_installer\CobaltKey.iss
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" build_scripts\windows\CobaltKey.iss
 ```
 
 ### macOS
 
 ```bash
-chmod +x installer/macos_installer/build_dmg.sh
-./installer/macos_installer/build_dmg.sh
+chmod +x build_scripts/macos/build_dmg.sh
+./build_scripts/macos/build_dmg.sh
 # Outputs releases/macos/CobaltKey-1.0.0-macOS.dmg
 ```
 
@@ -129,7 +137,7 @@ chmod +x installer/macos_installer/build_dmg.sh
 Requires `dpkg-deb` (and optionally `desktop-file-utils` for `.desktop` validation):
 
 ```bash
-python3 installer/linux_installer/build_deb.py
+python3 build_scripts/linux/build_deb.py
 # Outputs releases/linux/cobaltkey_1.0.0_amd64.deb
 ```
 

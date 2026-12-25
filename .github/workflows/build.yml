@@ -38,7 +38,7 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\windows_installer\CobaltKey.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" build_scripts\windows\CobaltKey.iss
           if (-not (Test-Path "releases\windows\CobaltKey-Setup-1.0.0-win64.exe")) {
             throw "Installer EXE not generated"
           }
@@ -66,8 +66,8 @@ jobs:
         run: pytest -q
       - name: Build macOS .app & .dmg
         run: |
-          chmod +x installer/macos_installer/build_dmg.sh
-          ./installer/macos_installer/build_dmg.sh
+          chmod +x build_scripts/macos/build_dmg.sh
+          ./build_scripts/macos/build_dmg.sh
       - name: Verify compiled macOS binary from DMG launches
         run: |
           MNT_DIR="$(mktemp -d)"
@@ -101,13 +101,13 @@ jobs:
       - name: Run tests before packaging
         run: xvfb-run -a pytest -q
       - name: Build Linux .deb package
-        run: python installer/linux_installer/build_deb.py
+        run: python build_scripts/linux/build_deb.py
       - name: Validate & test .deb package installation
         run: |
           DEB_FILE="$(ls releases/linux/cobaltkey_*_amd64.deb)"
           dpkg-deb --info "$DEB_FILE"
           dpkg-deb --contents "$DEB_FILE"
-          desktop-file-validate installer/linux_installer/cobaltkey.desktop
+          desktop-file-validate build_scripts/linux/cobaltkey.desktop
           sudo apt-get install -y "./$DEB_FILE"
           command -v cobaltkey
           test -f /usr/share/applications/cobaltkey.desktop
