@@ -61,6 +61,8 @@ BACKUP_EXTENSION = ".ckbak"
 LEGACY_BACKUP_EXTENSION = ".pmbak"
 MANIFEST_ENTRY = "manifest.json"
 DB_ENTRY = "vault.db"
+MAX_MANIFEST_BYTES = 1 * 1024 * 1024  # 1 MiB
+MAX_BACKUP_DB_BYTES = 256 * 1024 * 1024  # 256 MiB
 
 
 @dataclass(frozen=True)
@@ -230,6 +232,13 @@ def inspect_backup(backup_path: Path) -> BackupInfo:
             names = set(zf.namelist())
             if MANIFEST_ENTRY not in names or DB_ENTRY not in names:
                 raise BackupError("This backup file is incomplete or missing required data.")
+
+            manifest_info = zf.getinfo(MANIFEST_ENTRY)
+            db_info = zf.getinfo(DB_ENTRY)
+            if manifest_info.file_size > MAX_MANIFEST_BYTES:
+                raise BackupError("Backup manifest exceeds maximum allowed size.")
+            if db_info.file_size > MAX_BACKUP_DB_BYTES:
+                raise BackupError("Backup database exceeds maximum allowed size.")
 
             manifest = json.loads(zf.read(MANIFEST_ENTRY).decode("utf-8"))
             db_bytes = zf.read(DB_ENTRY)

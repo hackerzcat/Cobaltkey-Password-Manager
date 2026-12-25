@@ -74,8 +74,14 @@ def test_full_gui_workflow_register_vault_crud_lock_signout_and_delete(
     assert win.auth.is_unlocked
     assert win._root_stack.currentWidget() is win._shell_widget
     assert win._pages.currentWidget() is win._dashboard_view
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QLineEdit
     assert not win._dashboard_view.findChildren(QLineEdit)
+    dash_lists_layout = win._dashboard_view._lists_widget.layout()
+    assert dash_lists_layout is not None
+    dash_btn_idx = dash_lists_layout.indexOf(win._dashboard_view._btn_add)
+    assert dash_btn_idx >= 0
+    assert dash_lists_layout.itemAt(dash_btn_idx).alignment() & Qt.AlignmentFlag.AlignLeft
 
     # 5. Open Add Login screen and save an entry
     win.open_add_password()

@@ -153,7 +153,7 @@ class DashboardView(QWidget):
         self._btn_add.clicked.connect(self.quick_add_requested.emit)
 
         lists_outer.addLayout(lists_row, 1)
-        lists_outer.addWidget(self._btn_add, alignment=Qt.AlignmentFlag.AlignHCenter)
+        lists_outer.addWidget(self._btn_add, alignment=Qt.AlignmentFlag.AlignLeft)
         root.addWidget(self._lists_widget, 1)
         return page
 

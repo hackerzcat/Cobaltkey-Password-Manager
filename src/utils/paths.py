@@ -90,8 +90,21 @@ def get_accounts_registry_path(data_dir: Path) -> Path:
 
 
 def get_account_vault_dir(data_dir: Path, account_id: str) -> Path:
-    """Return isolated per-account vault directory."""
-    return data_dir / VAULTS_SUBDIR_NAME / account_id
+    """Return isolated per-account vault directory, rejecting path traversal."""
+    clean_id = account_id.strip()
+    if (
+        not clean_id
+        or clean_id in (".", "..")
+        or "/" in clean_id
+        or "\\" in clean_id
+        or ".." in clean_id
+    ):
+        raise ValueError("Invalid account identifier for vault directory.")
+    base = (data_dir / VAULTS_SUBDIR_NAME).resolve()
+    target = (base / clean_id).resolve()
+    if target.parent != base:
+        raise ValueError("Account vault path escapes vault storage root.")
+    return data_dir / VAULTS_SUBDIR_NAME / clean_id
 
 
 def get_vault_db_path(data_dir: Path) -> Path:

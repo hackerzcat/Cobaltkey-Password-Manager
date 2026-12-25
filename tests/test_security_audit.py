@@ -167,3 +167,29 @@ def test_safe_migration_from_legacy_layout_preserves_all_data(tmp_path: Path) ->
     assert items[0].title == "MigratedLogin"
     assert items[0].password == "Mig!Password#1"
     mgr_new.lock(reason="mig_verified")
+
+
+def test_security_audit_path_traversal_and_zip_bomb_guards(tmp_path: Path) -> None:
+    import zipfile
+    from src.core import backup as backup_mod
+    from src.core.exceptions import BackupError
+    from src.utils.paths import get_account_vault_dir
+
+    # 1. Path traversal in account_id must be rejected
+    for bad_id in ("", ".", "..", "../escape", "a/b", "a\\b"):
+        with pytest.raises(ValueError):
+            get_account_vault_dir(tmp_path, bad_id)
+
+    # 2. Oversized manifest or vault.db in backup archive must be rejected before full read
+    bad_zip = tmp_path / "oversized.ckbak"
+    with zipfile.ZipFile(bad_zip, "w") as zf:
+        zf.writestr("manifest.json", "{}")
+        zf.writestr("vault.db", b"0" * 64)
+
+    orig_limit = backup_mod.MAX_BACKUP_DB_BYTES
+    try:
+        backup_mod.MAX_BACKUP_DB_BYTES = 16
+        with pytest.raises(BackupError, match="maximum allowed size"):
+            backup_mod.inspect_backup(bad_zip)
+    finally:
+        backup_mod.MAX_BACKUP_DB_BYTES = orig_limit
