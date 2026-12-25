@@ -37,6 +37,16 @@ audit-reports/
 *.vaultbak
 *.key
 *.pem
+*.pfx
+*.p12
+*.p7b
+*.cer
+*.crt
+*.der
+*.p8
+*.mobileprovision
+*.keystore
+*.jks
 *.log
 accounts.json
 vault.meta.json
