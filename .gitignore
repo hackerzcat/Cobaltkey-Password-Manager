@@ -23,6 +23,7 @@ env/
 .ruff_cache/
 .coverage
 htmlcov/
+audit-reports/
 
 # Vaults, keys, backups, and user data (NEVER commit!)
 *.db

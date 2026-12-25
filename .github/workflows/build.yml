@@ -28,6 +28,15 @@ jobs:
         run: choco install innosetup -y
       - name: Build CobaltKey Windows Production Bundle
         run: python build_scripts/build_production.py --out releases/windows
+      - name: Sign Windows executable (when configured)
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+        run: .\windows_installer\sign_windows.ps1 -TargetPaths "releases\windows\CobaltKey\CobaltKey.exe"
+      - name: Verify compiled Windows binary launches
+        run: python build_scripts/verify_binary_launch.py --binary releases/windows/CobaltKey/CobaltKey.exe
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -48,10 +57,26 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Run tests before packaging
         run: pytest -q
-      - name: Build macOS .app & .dmg
+      - name: Build, sign & notarize macOS .app & .dmg (when configured)
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           chmod +x macos_installer/build_dmg.sh
           ./macos_installer/build_dmg.sh
+      - name: Verify compiled macOS binary from DMG launches
+        run: |
+          MNT_DIR="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT_DIR" releases/macos/CobaltKey-1.0.0-macOS.dmg
+          trap 'hdiutil detach "$MNT_DIR" >/dev/null 2>&1 || true; rm -rf "$MNT_DIR"' EXIT
+          python3 build_scripts/verify_binary_launch.py --binary "$MNT_DIR/CobaltKey.app/Contents/MacOS/CobaltKey"
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:

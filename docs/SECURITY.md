@@ -39,7 +39,14 @@ CobaltKey enforces a strict separation between two user credentials:
 - **Verified Restore**: Restores verify archive integrity and decrypt with the Backup/Account Password, then rekey the restored `vault.db` to a separate Master Password before installing it. Legacy v1 `.pmbak` archives remain supported for backward compatibility.
 - **Account Deletion**: Requires Account Password verification, optional verified backup export, and typing `DELETE` before locking the vault, securely removing the account's isolated vault directory, and updating `accounts.json`.
 
-## 5. Honest Limitations
+## 5. Dependency Vulnerability Scanning
+
+CobaltKey uses `pip-audit` (declared in `requirements-dev.txt` and `pyproject.toml`) to audit runtime dependencies (`requirements.txt`), development/build dependencies (`requirements-dev.txt`), and the installed Python environment against known vulnerability advisories.
+
+- **Local scan**: `python build_scripts/audit_dependencies.py`
+- **CI workflow**: `.github/workflows/dependency-audit.yml` runs on pushes and pull requests to `main`/`master`, on a weekly schedule, and on manual dispatch, publishing structured JSON and Markdown reports as workflow artifacts with minimal (`contents: read`) permissions.
+
+## 6. Honest Limitations
 
 - **Local-First Account Scope**: Accounts are stored locally on the device (`accounts.json`). There is no remote server, multi-device cloud sync, or email password reset.
 - **Compromised OS / Malware**: No desktop application can defend against active keyloggers, screen scrapers, or administrative malware running on the host system.
