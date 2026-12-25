@@ -80,7 +80,7 @@ coll = COLLECT(
 app = BUNDLE(
     coll,
     name="CobaltKey.app",
-    icon=str(ROOT / "assets" / "icons" / "cobaltkey.png"),
+    icon=str(ROOT / "assets" / "icons" / "cobaltkey.icns"),
     bundle_identifier="org.cobaltkey.desktop",
     info_plist={
         "CFBundleName": "CobaltKey",
