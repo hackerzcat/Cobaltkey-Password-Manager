@@ -45,7 +45,7 @@ CobaltKey enforces that your **Account Password** and **Master Password** are ne
 
 ### macOS Installation
 
-1. Download **`CobaltKey-1.0.0-macOS.dmg`** from GitHub Releases (or build it on macOS with `./macos_installer/build_dmg.sh`).
+1. Download **`CobaltKey-1.0.0-macOS.dmg`** from GitHub Releases (or build it on macOS with `./installer/macos_installer/build_dmg.sh`).
 2. Open the `.dmg` file and drag `CobaltKey.app` into the **Applications** folder.
 3. Launch **CobaltKey** from **Applications**.
 
@@ -152,10 +152,10 @@ All build scripts keep intermediate PyInstaller work files in temporary director
 
 ```bash
 # macOS (outputs CobaltKey-1.0.0-macOS.dmg to releases/macos/)
-./macos_installer/build_dmg.sh
+./installer/macos_installer/build_dmg.sh
 
 # Linux developer/CI build (outputs cobaltkey_1.0.0_amd64.deb to releases/linux/)
-python3 linux_installer/build_deb.py
+python3 installer/linux_installer/build_deb.py
 ```
 
 ---

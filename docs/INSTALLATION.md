@@ -48,12 +48,12 @@ All intermediate PyInstaller build files are written to temporary directories an
   ```
 - **macOS**:
   ```bash
-  chmod +x macos_installer/build_dmg.sh
-  ./macos_installer/build_dmg.sh
+  chmod +x installer/macos_installer/build_dmg.sh
+  ./installer/macos_installer/build_dmg.sh
   ```
 - **Linux (`.deb` package, developer/CI build)**:
   ```bash
-  python3 linux_installer/build_deb.py
+  python3 installer/linux_installer/build_deb.py
   ```
   Works from any working directory (such as the project root or `~/Downloads`) when invoked via its path inside the repository, and outputs `releases/linux/cobaltkey_1.0.0_amd64.deb`.
 
@@ -70,7 +70,7 @@ All intermediate PyInstaller build files are written to temporary directories an
 
 Local development builds run unsigned by default. Before distributing public releases, configure signing and notarization credentials via **GitHub Actions Secrets** (never commit certificates, keys, or passwords).
 
-### Windows Authenticode Signing (`windows_installer/sign_windows.ps1`)
+### Windows Authenticode Signing (`installer/windows_installer/sign_windows.ps1`)
 - **Required External Assets:** An Authenticode code-signing certificate exported as a password-protected `.pfx` (PKCS#12) file (and Windows SDK `signtool.exe`, pre-installed on GitHub Actions `windows-latest` runners).
 - **GitHub Secrets / Variables:**
   - `WINDOWS_CERT_PFX_BASE64` — Base64-encoded `.pfx` certificate file.
@@ -78,7 +78,7 @@ Local development builds run unsigned by default. Before distributing public rel
   - `WINDOWS_TIMESTAMP_URL` *(optional variable)* — RFC 3161 timestamp server (defaults to `http://timestamp.digicert.com`).
 - **Behavior:** Signs `dist/production/CobaltKey/CobaltKey.exe` before archiving/packaging and signs `releases/windows/CobaltKey-Setup-1.0.0-win64.exe` after Inno Setup compilation, verifying each signature with `signtool verify /pa`. If secrets are unset, signing is skipped so unsigned development builds continue to work.
 
-### macOS Developer ID Signing & Notarization (`macos_installer/build_dmg.sh`)
+### macOS Developer ID Signing & Notarization (`installer/macos_installer/build_dmg.sh`)
 - **Required External Assets:** An active **Apple Developer Program** account, a **Developer ID Application** certificate (exported as `.p12`), and Apple notarization credentials (an **App Store Connect API Key** `.p8` file, or an Apple ID with an app-specific password).
 - **GitHub Secrets:**
   - `MACOS_SIGN_IDENTITY` — Signing identity string (e.g., `Developer ID Application: Example Corp (TEAMID)`).
@@ -86,4 +86,4 @@ Local development builds run unsigned by default. Before distributing public rel
   - `MACOS_CERT_PASSWORD` — Password protecting the `.p12` certificate.
   - **Notarization (App Store Connect API Key, recommended):** `APPLE_NOTARY_KEY_BASE64` (base64 `.p8`), `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID`.
   - **Notarization (Apple ID fallback):** `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`.
-- **Behavior:** Imports the `.p12` into an ephemeral keychain, signs nested Mach-O binaries and `CobaltKey.app` with hardened runtime and `macos_installer/entitlements.plist`, signs `CobaltKey-1.0.0-macOS.dmg`, submits the DMG to `xcrun notarytool submit --wait`, and staples/validates the ticket with `xcrun stapler`. If signing/notarization secrets are unset, unsigned development `.app`/`.dmg` builds proceed normally.
+- **Behavior:** Imports the `.p12` into an ephemeral keychain, signs nested Mach-O binaries and `CobaltKey.app` with hardened runtime and `installer/macos_installer/entitlements.plist`, signs `CobaltKey-1.0.0-macOS.dmg`, submits the DMG to `xcrun notarytool submit --wait`, and staples/validates the ticket with `xcrun stapler`. If signing/notarization secrets are unset, unsigned development `.app`/`.dmg` builds proceed normally.

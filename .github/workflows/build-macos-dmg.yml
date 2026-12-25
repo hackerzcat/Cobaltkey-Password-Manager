@@ -7,7 +7,7 @@ on:
       - main
     paths:
       - "src/**"
-      - "macos_installer/**"
+      - "installer/macos_installer/**"
       - "build_scripts/**"
       - "requirements*.txt"
       - "pyproject.toml"
@@ -48,8 +48,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           source .venv-macos/bin/activate
-          chmod +x macos_installer/build_dmg.sh
-          ./macos_installer/build_dmg.sh
+          chmod +x installer/macos_installer/build_dmg.sh
+          ./installer/macos_installer/build_dmg.sh
 
       - name: Verify, mount, install to /Applications, and test launch from DMG
         run: |

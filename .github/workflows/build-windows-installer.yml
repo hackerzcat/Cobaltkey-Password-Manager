@@ -7,7 +7,7 @@ on:
       - main
     paths:
       - "src/**"
-      - "windows_installer/**"
+      - "installer/windows_installer/**"
       - "build_scripts/**"
       - "requirements*.txt"
       - "pyproject.toml"
@@ -43,7 +43,7 @@ jobs:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
-        run: .\windows_installer\sign_windows.ps1 -TargetPaths "dist\production\CobaltKey\CobaltKey.exe"
+        run: .\installer\windows_installer\sign_windows.ps1 -TargetPaths "dist\production\CobaltKey\CobaltKey.exe"
 
       - name: Create portable ZIP
         shell: pwsh
@@ -57,7 +57,7 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows_installer\CobaltKey.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\windows_installer\CobaltKey.iss
           if (-not (Test-Path "releases\windows\CobaltKey-Setup-1.0.0-win64.exe")) {
             throw "Installer EXE not generated"
           }
@@ -69,7 +69,7 @@ jobs:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
-        run: .\windows_installer\sign_windows.ps1 -TargetPaths "releases\windows\CobaltKey-Setup-1.0.0-win64.exe"
+        run: .\installer\windows_installer\sign_windows.ps1 -TargetPaths "releases\windows\CobaltKey-Setup-1.0.0-win64.exe"
 
       - name: Verify silent install, launch, and uninstall data preservation
         timeout-minutes: 3

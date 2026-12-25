@@ -34,7 +34,7 @@ jobs:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
-        run: .\windows_installer\sign_windows.ps1 -TargetPaths "dist\production\CobaltKey\CobaltKey.exe"
+        run: .\installer\windows_installer\sign_windows.ps1 -TargetPaths "dist\production\CobaltKey\CobaltKey.exe"
       - name: Verify compiled Windows binary launches
         run: python build_scripts/verify_binary_launch.py --binary dist/production/CobaltKey/CobaltKey.exe
       - name: Create portable ZIP
@@ -45,7 +45,7 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows_installer\CobaltKey.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\windows_installer\CobaltKey.iss
           if (-not (Test-Path "releases\windows\CobaltKey-Setup-1.0.0-win64.exe")) {
             throw "Installer EXE not generated"
           }
@@ -55,7 +55,7 @@ jobs:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
-        run: .\windows_installer\sign_windows.ps1 -TargetPaths "releases\windows\CobaltKey-Setup-1.0.0-win64.exe"
+        run: .\installer\windows_installer\sign_windows.ps1 -TargetPaths "releases\windows\CobaltKey-Setup-1.0.0-win64.exe"
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -90,8 +90,8 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          chmod +x macos_installer/build_dmg.sh
-          ./macos_installer/build_dmg.sh
+          chmod +x installer/macos_installer/build_dmg.sh
+          ./installer/macos_installer/build_dmg.sh
       - name: Verify compiled macOS binary from DMG launches
         run: |
           MNT_DIR="$(mktemp -d)"
@@ -125,13 +125,13 @@ jobs:
       - name: Run tests before packaging
         run: xvfb-run -a pytest -q
       - name: Build Linux .deb package
-        run: python linux_installer/build_deb.py
+        run: python installer/linux_installer/build_deb.py
       - name: Validate & test .deb package installation
         run: |
           DEB_FILE="$(ls releases/linux/cobaltkey_*_amd64.deb)"
           dpkg-deb --info "$DEB_FILE"
           dpkg-deb --contents "$DEB_FILE"
-          desktop-file-validate linux_installer/cobaltkey.desktop
+          desktop-file-validate installer/linux_installer/cobaltkey.desktop
           sudo apt-get install -y "./$DEB_FILE"
           command -v cobaltkey
           test -f /usr/share/applications/cobaltkey.desktop

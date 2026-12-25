@@ -8,14 +8,14 @@ import sys
 import tomllib
 from pathlib import Path
 
-from linux_installer.build_deb import assemble_deb_tree
+from installer.linux_installer.build_deb import assemble_deb_tree
 from src.__init__ import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_no_linux_bash_installer_exists() -> None:
-    linux_dir = ROOT / "linux_installer"
+    linux_dir = ROOT / "installer" / "linux_installer"
     assert not (linux_dir / "build_linux.sh").exists()
     assert list(linux_dir.glob("*.sh")) == []
 
@@ -40,15 +40,14 @@ def test_prepare_prod_src_works_from_arbitrary_cwd(tmp_path: Path) -> None:
 
 
 def test_linux_spec_resolves_repo_root() -> None:
-    spec_text = (ROOT / "linux_installer" / "CobaltKey.spec").read_text(encoding="utf-8")
-    assert "Path(SPECPATH).resolve().parent" in spec_text
-    assert "parents[1]" not in spec_text
+    spec_text = (ROOT / "installer" / "linux_installer" / "CobaltKey.spec").read_text(encoding="utf-8")
+    assert "Path(SPECPATH).resolve().parents[1]" in spec_text
     for required_import in ("sqlcipher3.dbapi2", "argon2", "_argon2_cffi_bindings", "PySide6.QtSvg"):
         assert required_import in spec_text
 
 
 def test_desktop_entry_format_and_line_endings() -> None:
-    desktop_path = ROOT / "linux_installer" / "cobaltkey.desktop"
+    desktop_path = ROOT / "installer" / "linux_installer" / "cobaltkey.desktop"
     raw = desktop_path.read_bytes()
     assert b"\r" not in raw, "cobaltkey.desktop must use LF line endings"
 
@@ -104,17 +103,17 @@ def test_version_consistency_and_no_obsolete_references() -> None:
 
     workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
     assert "build_linux.sh" not in workflow
-    assert "python linux_installer/build_deb.py" in workflow
+    assert "python installer/linux_installer/build_deb.py" in workflow
 
 
 def test_build_deb_runs_from_any_cwd(tmp_path: Path) -> None:
-    """Invoking linux_installer/build_deb.py works from repo root, Downloads, or arbitrary dirs."""
+    """Invoking installer/linux_installer/build_deb.py works from repo root, Downloads, or arbitrary dirs."""
     downloads_dir = tmp_path / "Downloads"
     arbitrary_dir = tmp_path / "other" / "nested"
     downloads_dir.mkdir(parents=True)
     arbitrary_dir.mkdir(parents=True)
 
-    script = ROOT / "linux_installer" / "build_deb.py"
+    script = ROOT / "installer" / "linux_installer" / "build_deb.py"
     for cwd in (ROOT, downloads_dir, arbitrary_dir):
         result = subprocess.run(
             [sys.executable, str(script), "--help"],
@@ -131,7 +130,7 @@ def test_build_deb_reports_clear_error_when_outside_repo(tmp_path: Path) -> None
     downloads_dir = tmp_path / "Downloads"
     downloads_dir.mkdir()
     copied_script = downloads_dir / "build_deb.py"
-    shutil.copy2(ROOT / "linux_installer" / "build_deb.py", copied_script)
+    shutil.copy2(ROOT / "installer" / "linux_installer" / "build_deb.py", copied_script)
 
     result = subprocess.run(
         [sys.executable, str(copied_script)],

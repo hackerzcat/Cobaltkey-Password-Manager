@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 RELEASE_DIR="$ROOT_DIR/releases/macos"
@@ -25,10 +25,10 @@ export PYTHONOPTIMIZE=2
 pyinstaller --noconfirm --clean \
   --workpath "$STAGE_DIR/work" \
   --distpath "$STAGE_DIR/dist" \
-  macos_installer/CobaltKey.spec
+  installer/macos_installer/CobaltKey.spec
 
 APP_BUNDLE="$STAGE_DIR/dist/CobaltKey.app"
-ENTITLEMENTS_FILE="$ROOT_DIR/macos_installer/entitlements.plist"
+ENTITLEMENTS_FILE="$ROOT_DIR/installer/macos_installer/entitlements.plist"
 DMG_PATH="$RELEASE_DIR/CobaltKey-1.0.0-macOS.dmg"
 
 setup_signing_keychain() {
