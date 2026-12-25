@@ -34,7 +34,7 @@ CobaltKey is designed around a local-first, zero-cloud model:
 
 | Platform | Architecture | Distribution Format | Notes |
 | :--- | :--- | :--- | :--- |
-| **Windows** | 64-bit (`x64`) | `CobaltKey-Setup-1.0.0-win64.exe` (Installer) & `CobaltKey-1.0.0-win64-portable.zip` | Unsigned build; no Python required |
+| **Windows** | 64-bit (`x64`) | `CobaltKey-Setup-1.0.0-win64.exe` | Unsigned build; no Python required |
 | **macOS** | Apple Silicon / Intel (host-built) | `CobaltKey-1.0.0-macOS.dmg` | Unsigned `.app` bundle; no Python required |
 | **Linux** | `amd64` (Debian / Ubuntu / Mint) | `cobaltkey_1.0.0_amd64.deb` | Unsigned `.deb` package; no Python required |
 
