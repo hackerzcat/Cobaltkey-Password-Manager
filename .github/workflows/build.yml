@@ -27,21 +27,42 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup -y
       - name: Build CobaltKey Windows Production Bundle
-        run: python build_scripts/build_production.py --out releases/windows
+        run: python build_scripts/build_production.py
       - name: Sign Windows executable (when configured)
         shell: pwsh
         env:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
-        run: .\windows_installer\sign_windows.ps1 -TargetPaths "releases\windows\CobaltKey\CobaltKey.exe"
+        run: .\windows_installer\sign_windows.ps1 -TargetPaths "dist\production\CobaltKey\CobaltKey.exe"
       - name: Verify compiled Windows binary launches
-        run: python build_scripts/verify_binary_launch.py --binary releases/windows/CobaltKey/CobaltKey.exe
+        run: python build_scripts/verify_binary_launch.py --binary dist/production/CobaltKey/CobaltKey.exe
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path releases/windows | Out-Null
+          Compress-Archive -Path "dist/production/CobaltKey/*" -DestinationPath "releases/windows/CobaltKey-1.0.0-win64-portable.zip" -Force
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows_installer\CobaltKey.iss
+          if (-not (Test-Path "releases\windows\CobaltKey-Setup-1.0.0-win64.exe")) {
+            throw "Installer EXE not generated"
+          }
+      - name: Sign Windows installer (when configured)
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+        run: .\windows_installer\sign_windows.ps1 -TargetPaths "releases\windows\CobaltKey-Setup-1.0.0-win64.exe"
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: CobaltKey-Windows
-          path: releases/windows/*
+          path: |
+            releases/windows/CobaltKey-Setup-1.0.0-win64.exe
+            releases/windows/CobaltKey-1.0.0-win64-portable.zip
 
   build-macos:
     name: Build macOS App Bundle & DMG
