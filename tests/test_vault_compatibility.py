@@ -186,7 +186,7 @@ def test_legacy_v1_pmbak_backup_restore_compatibility(
 def test_ci_and_signing_scripts_do_not_echo_secrets() -> None:
     """Ensure CI workflows and signing scripts never enable shell xtrace or print secret values."""
     files_to_check = [
-        ROOT / "installer" / "macos_installer" / "build_dmg.sh",
+        ROOT / "build_scripts" / "macos" / "build_dmg.sh",
         ROOT / "build_scripts" / "audit_dependencies.py",
         ROOT / "build_scripts" / "verify_binary_launch.py",
         *sorted((ROOT / ".github" / "workflows").glob("*.yml")),
