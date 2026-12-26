@@ -34,7 +34,7 @@ jobs:
         run: pytest -q
 
       - name: Build production bundle
-        run: python build_scripts/build_production.py
+        run: python build_scripts/windows/build_production.py
 
       - name: Create portable ZIP
         shell: pwsh

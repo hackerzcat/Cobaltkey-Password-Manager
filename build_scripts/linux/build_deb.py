@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 ROOT_MARKER_FILES = (
-    Path("build_scripts") / "build_production.py",
+    Path("build_scripts") / "windows" / "build_production.py",
     Path("src") / "__init__.py",
     Path("build_scripts") / "linux" / "CobaltKey.spec",
 )
@@ -34,7 +34,7 @@ def _resolve_project_root() -> Path:
     print(
         "Error: Could not locate the CobaltKey repository root from "
         f"'{script_path}'.\n"
-        "Missing required directory/file: 'build_scripts/build_production.py'.\n"
+        "Missing required directory/file: 'build_scripts/windows/build_production.py'.\n"
         "Run this script from its location inside the CobaltKey repository, for example:\n"
         "  python3 /path/to/cobaltkey/build_scripts/linux/build_deb.py",
         file=sys.stderr,
@@ -46,7 +46,7 @@ ROOT = _resolve_project_root()
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from build_scripts.build_production import build_production  # noqa: E402
+from build_scripts.windows.build_production import build_production  # noqa: E402
 from src.__init__ import __version__  # noqa: E402
 
 DEB_DEPENDS = (

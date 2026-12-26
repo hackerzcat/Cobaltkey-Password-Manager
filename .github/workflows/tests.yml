@@ -142,7 +142,7 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Build native production binary
-        run: python build_scripts/build_production.py --out dist/native-launch-test
+        run: python build_scripts/windows/build_production.py --out dist/native-launch-test
 
       - name: Verify compiled native binary launches (Windows)
         if: runner.os == 'Windows'

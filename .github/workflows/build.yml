@@ -27,7 +27,7 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup -y
       - name: Build CobaltKey Windows Production Bundle
-        run: python build_scripts/build_production.py
+        run: python build_scripts/windows/build_production.py
       - name: Verify compiled Windows binary launches
         run: python build_scripts/verify_binary_launch.py --binary dist/production/CobaltKey/CobaltKey.exe
       - name: Create portable ZIP

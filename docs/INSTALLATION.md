@@ -112,7 +112,7 @@ All build scripts stage sanitized source files in temporary directories and clea
 
 ```powershell
 # 1. Build verified production bundle (dist/production/CobaltKey/)
-.\.venv\Scripts\python.exe build_scripts\build_production.py
+.\.venv\Scripts\python.exe build_scripts\windows\build_production.py
 
 # 2. Verify compiled binary launches in isolation
 .\.venv\Scripts\python.exe build_scripts\verify_binary_launch.py --binary dist\production\CobaltKey\CobaltKey.exe
@@ -146,7 +146,7 @@ python3 build_scripts/linux/build_deb.py
 - **AST Source Sanitization (`build_scripts/prepare_prod_src.py`)**: Stages a temporary copy of `src/`, strips docstrings, comments, `assert` statements, and `if __debug__:` blocks, and mangles module-private helper functions (`_ck_<hash>`) while preserving public APIs, Qt signals/slots, and `@dataclass` fields. Optional `--pyarmor` support is available if `pyarmor` is installed.
 - **Bytecode-Only Optimization (`PYTHONOPTIMIZE=2`, `optimize=2`)**: PyInstaller compiles modules into optimized `.pyc` bytecode inside the `PYZ` archive with zero project `.py` files in the output.
 - **Artifact & Symbol Exclusion**: `tests/`, `docs/`, `.git/`, `pytest`, `pytestqt`, `PyInstaller`, `unittest`, `pdb`, `doctest`, and `pydoc` are excluded; `strip=True` is enabled on macOS and Linux specs.
-- **Automated Verification**: `build_scripts/build_production.py` runs `verify_production_bundle()` to confirm no project `.py` files or dev/test directories exist in the output, and `build_scripts/verify_binary_launch.py` verifies isolated startup.
+- **Automated Verification**: `build_scripts/windows/build_production.py` runs `verify_production_bundle()` to confirm no project `.py` files or dev/test directories exist in the output, and `build_scripts/verify_binary_launch.py` verifies isolated startup.
 - **Note**: Obfuscation is **not** encryption and is never relied upon to protect user passwords or keys.
 
 ---

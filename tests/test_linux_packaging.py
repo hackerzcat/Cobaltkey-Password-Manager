@@ -143,4 +143,4 @@ def test_build_deb_reports_clear_error_when_outside_repo(tmp_path: Path) -> None
     assert result.returncode == 1
     assert "Traceback" not in result.stderr
     assert "ModuleNotFoundError" not in result.stderr
-    assert "build_scripts/build_production.py" in result.stderr
+    assert "build_scripts/windows/build_production.py" in result.stderr

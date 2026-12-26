@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from build_scripts.build_production import verify_production_bundle
+from build_scripts.windows.build_production import verify_production_bundle
 from build_scripts.prepare_prod_src import obfuscate_source_tree
 
 
