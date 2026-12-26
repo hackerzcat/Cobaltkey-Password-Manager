@@ -7,12 +7,14 @@ CobaltKey follows a clear separation between core cryptography/accounts/persiste
 ```text
 ├── .github/workflows/          # CI tests, dependency audits, and cross-platform builds
 ├── assets/icons/               # Application icons (.ico, .icns, .png)
-├── build_scripts/              # Production sanitization, build verification, and pip-audit
+├── build_scripts/
+│   ├── linux/                  # Debian (.deb) builder, .desktop entry, and PyInstaller spec
+│   ├── macos/                  # macOS .app / .dmg builder and PyInstaller spec
+│   ├── windows/                # Windows production bundler, Inno Setup (.iss), and PyInstaller spec
+│   ├── audit_dependencies.py   # Dependency vulnerability audit (`pip-audit`)
+│   ├── prepare_prod_src.py     # Production AST source sanitization and staging
+│   └── verify_binary_launch.py # Isolated compiled binary startup verification
 ├── docs/                       # Architecture, installation, and security documentation
-├── installer/
-│   ├── linux_installer/        # Debian (.deb) builder, .desktop entry, and PyInstaller spec
-│   ├── macos_installer/        # macOS .app / .dmg builder and PyInstaller spec
-│   └── windows_installer/      # Inno Setup (.iss) script and PyInstaller spec
 ├── releases/                   # Packaged release outputs (windows/, macos/, linux/)
 ├── src/
 │   ├── __init__.py             # App name, tagline, and version (1.0.0)

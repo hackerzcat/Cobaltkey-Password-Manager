@@ -87,4 +87,4 @@ If you discover a security vulnerability in CobaltKey:
 
 1. **Do not open a public GitHub issue** with exploit details or unpatched vulnerability information.
 2. Report it privately using GitHub Security Advisories on [github.com/hackerzcat/Secure-Password-Manager/security](https://github.com/hackerzcat/Secure-Password-Manager/security) (or contact the repository maintainers directly via GitHub).
-3. Include a clear description, affected version/platform, steps to reproduce, and potential impact so the issue can be verified and patched before public disclosure.
+3. Include a clear description, affected version/platform, steps to reproduce and potential impact so the issue can be verified and patched before public disclosure.
