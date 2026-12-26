@@ -8,6 +8,7 @@ __pycache__/
 build/
 dist/
 releases/
+.installer/
 .packaging_tmp/
 *.spec.bak
 
