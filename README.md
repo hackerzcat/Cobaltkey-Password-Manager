@@ -44,7 +44,7 @@ Running from source requires **Python 3.11 or newer** (tested on Python 3.12 and
 
 ## Installation
 
-End users should download and install CobaltKey exclusively from the official [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases) page:
+End users should download and install CobaltKey exclusively from the official [GitHub Releases](https://github.com/hackerzcat/Cobaltkey-Password-Manager/releases/tag/v1.0.0) page:
 
 - **Windows**: Download the `.exe` installer (`CobaltKey-Setup-1.0.0-win64.exe`).
 - **macOS**: Download the `.dmg` installer (`CobaltKey-1.0.0-macOS.dmg`).
@@ -56,7 +56,7 @@ CobaltKey installers are currently distributed as **unsigned builds**. Because t
 
 ### Windows
 
-1. Download **`CobaltKey-Setup-1.0.0-win64.exe`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
+1. Download **`CobaltKey-Setup-1.0.0-win64.exe`** from [GitHub Releases](https://github.com/hackerzcat/Cobaltkey-Password-Manager/releases/tag/v1.0.0).
 2. Double-click `CobaltKey-Setup-1.0.0-win64.exe`.
 3. **Windows SmartScreen Warning (Unsigned Build)**:
    - If Windows shows *"Windows protected your PC"*, click **More info**, then click **Run anyway** to start the setup wizard.
@@ -69,7 +69,7 @@ CobaltKey installers are currently distributed as **unsigned builds**. Because t
 
 ### macOS
 
-1. Download **`CobaltKey-1.0.0-macOS.dmg`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
+1. Download **`CobaltKey-1.0.0-macOS.dmg`** from [GitHub Releases](https://github.com/hackerzcat/Cobaltkey-Password-Manager/releases/tag/v1.0.0).
 2. Double-click the `.dmg` file and drag **`CobaltKey.app`** into the **Applications** folder.
 3. **Gatekeeper Warning (Unsigned Build)**:
    - Because `CobaltKey.app` is unsigned, macOS Gatekeeper may block double-clicking it on first launch.
@@ -83,7 +83,7 @@ CobaltKey installers are currently distributed as **unsigned builds**. Because t
 
 ### Linux (Debian / Ubuntu / Linux Mint)
 
-1. Download **`cobaltkey_1.0.0_amd64.deb`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
+1. Download **`cobaltkey_1.0.0_amd64.deb`** from [GitHub Releases](https://github.com/hackerzcat/Cobaltkey-Password-Manager/releases/tag/v1.0.0).
 2. Install using your graphical Software/Package Manager (double-click the `.deb` file and click **Install**), or install via terminal so `apt` resolves any required system libraries automatically:
    ```bash
    sudo apt update
