@@ -38,8 +38,6 @@ CobaltKey is designed around a local-first, zero-cloud model:
 | **macOS** | Apple Silicon / Intel (host-built) | `CobaltKey-1.0.0-macOS.dmg` | Unsigned `.app` bundle; no Python required |
 | **Linux** | `amd64` (Debian / Ubuntu / Mint) | `cobaltkey_1.0.0_amd64.deb` | Unsigned `.deb` package; no Python required |
 
-Running from source requires **Python 3.11 or newer** (tested on Python 3.12 and 3.13 in CI).
-
 ---
 
 ## Installation
@@ -49,8 +47,6 @@ End users should download and install CobaltKey exclusively from the official [G
 - **Windows**: Download the `.exe` installer (`CobaltKey-Setup-1.0.0-win64.exe`).
 - **macOS**: Download the `.dmg` installer (`CobaltKey-1.0.0-macOS.dmg`).
 - **Linux**: Download the `.deb` installer (`cobaltkey_1.0.0_amd64.deb`).
-
-> **Note:** `.sh` and `.py` files in this repository (such as those under `build_scripts/`) are internal development and build scripts. They are **not** intended for normal end-user installation.
 
 CobaltKey installers are currently distributed as **unsigned builds**. Because they are not signed with a paid commercial certificate, your operating system may show a security prompt on first launch.
 
@@ -200,7 +196,7 @@ python -m src.main
 
 - **Windows** (production bundle + Inno Setup 6 installer):
   ```powershell
-  .\.venv\Scripts\python.exe build_scripts\build_production.py
+  .\.venv\Scripts\python.exe build_scripts\windows\build_production.py
   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" build_scripts\windows\CobaltKey.iss
   ```
 - **macOS** (outputs `releases/macos/CobaltKey-1.0.0-macOS.dmg`):
