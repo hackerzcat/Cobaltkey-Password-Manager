@@ -232,12 +232,3 @@ python -m src.main
 - **Host OS Trust Boundary**: Like any desktop password manager, CobaltKey cannot protect credentials against active malware, keyloggers, or screen scrapers running with user/admin privileges on the host OS.
 - **Python Memory Lifetime**: Mutable `bytearray` key buffers are zeroed after use, but immutable Python `str`/`bytes` objects cannot be deterministically wiped from RAM.
 
----
-
-## Contributing & License
-
-- **Repository**: [github.com/hackerzcat/Secure-Password-Manager](https://github.com/hackerzcat/Secure-Password-Manager)
-- **Releases**: [github.com/hackerzcat/Secure-Password-Manager/releases](https://github.com/hackerzcat/Secure-Password-Manager/releases)
-- **License**: Licensed under the [MIT License](LICENSE).
-
-Contributions are welcome via pull requests. Before submitting changes, run `pytest -v` and `python build_scripts/audit_dependencies.py` to verify all tests and dependency checks pass. Never commit secrets, private keys, or signing credentials.
