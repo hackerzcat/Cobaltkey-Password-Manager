@@ -46,11 +46,12 @@ ROOT = _resolve_project_root()
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from build_scripts.verify_binary_launch import verify_linux_glibc_compatibility  # noqa: E402
 from build_scripts.windows.build_production import build_production  # noqa: E402
 from src.__init__ import __version__  # noqa: E402
 
 DEB_DEPENDS = (
-    "libc6, libegl1, libgl1, libxkbcommon0, libxkbcommon-x11-0, "
+    "libc6 (>= 2.35), libegl1, libgl1, libxkbcommon0, libxkbcommon-x11-0, "
     "libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, "
     "libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xinerama0, "
     "libxcb-xfixes0, libdbus-1-3, libfontconfig1, libfreetype6, "
@@ -173,6 +174,7 @@ def build_deb_package(out_dir: Path | None = None, *, use_pyarmor: bool = False)
     with tempfile.TemporaryDirectory(prefix="ck_deb_") as tmp_dir:
         tmp_root = Path(tmp_dir)
         bundle_dir = build_production(tmp_root / "dist", use_pyarmor=use_pyarmor)
+        verify_linux_glibc_compatibility(bundle_dir)
         deb_root = assemble_deb_tree(bundle_dir, tmp_root / "deb_pkg")
 
         help_out = subprocess.run(

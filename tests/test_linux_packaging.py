@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import shutil
+import struct
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from build_scripts.linux.build_deb import assemble_deb_tree
+from build_scripts.verify_binary_launch import (
+    inspect_elf_glibc_versions,
+    verify_linux_glibc_compatibility,
+)
 from src.__init__ import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,6 +91,7 @@ def test_assemble_deb_tree_layout_and_metadata(tmp_path: Path) -> None:
     assert f"Version: {__version__}\n" in control_text
     assert "Architecture: amd64\n" in control_text
     assert "Depends: " in control_text
+    assert "libc6 (>= 2.35)" in control_text
     assert "Installed-Size: " in control_text
 
     for script_name in ("postinst", "postrm"):
@@ -144,3 +152,84 @@ def test_build_deb_reports_clear_error_when_outside_repo(tmp_path: Path) -> None
     assert "Traceback" not in result.stderr
     assert "ModuleNotFoundError" not in result.stderr
     assert "build_scripts/windows/build_production.py" in result.stderr
+
+
+def _build_minimal_elf_with_verneed(glibc_tags: list[str]) -> bytes:
+    """Construct a minimal valid ELF64 little-endian binary with SHT_GNU_verneed entries."""
+    # String table: \x00 + libname\x00 + tag1\x00 + ...
+    strtab = bytearray(b"\x00libc.so.6\x00")
+    tag_offsets: list[int] = []
+    for tag in glibc_tags:
+        tag_offsets.append(len(strtab))
+        strtab.extend(tag.encode("ascii") + b"\x00")
+
+    # Build Verneed (16 bytes) + N * Vernaux (16 bytes each)
+    verneed = struct.pack("<HHIII", 1, len(tag_offsets), 1, 16, 0)
+    vernaux = bytearray()
+    for idx, name_off in enumerate(tag_offsets):
+        vna_next = 16 if idx + 1 < len(tag_offsets) else 0
+        vernaux.extend(struct.pack("<IHHII", 0, 0, idx + 2, name_off, vna_next))
+    verneed_sec = verneed + bytes(vernaux)
+
+    ehdr_size = 64
+    shdr_size = 64
+    strtab_off = ehdr_size
+    verneed_off = strtab_off + len(strtab)
+    shoff = verneed_off + len(verneed_sec)
+
+    e_ident = b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8
+    ehdr = e_ident + struct.pack(
+        "<HHIQQQIHHHHHH",
+        3,  # ET_DYN
+        62,  # EM_X86_64
+        1,  # EV_CURRENT
+        0,
+        0,
+        shoff,
+        0,
+        ehdr_size,
+        0,
+        0,
+        shdr_size,
+        3,  # 3 sections: NULL, .dynstr, .gnu.version_r
+        0,
+    )
+
+    sh_null = struct.pack("<IIQQQQIIQQ", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    sh_strtab = struct.pack("<IIQQQQIIQQ", 0, 3, 0, 0, strtab_off, len(strtab), 0, 0, 1, 0)
+    sh_verneed = struct.pack(
+        "<IIQQQQIIQQ", 0, 0x6FFFFFFE, 0, 0, verneed_off, len(verneed_sec), 1, 1, 4, 0
+    )
+    return ehdr + bytes(strtab) + verneed_sec + sh_null + sh_strtab + sh_verneed
+
+
+def test_elf_glibc_compatibility_check_accepts_2_35_and_rejects_2_43(tmp_path: Path) -> None:
+    bundle_dir = tmp_path / "CobaltKey-Linux"
+    internal_dir = bundle_dir / "_internal"
+    internal_dir.mkdir(parents=True)
+
+    compat_lib = internal_dir / "libcompatible.so"
+    compat_lib.write_bytes(_build_minimal_elf_with_verneed(["GLIBC_2.17", "GLIBC_2.35"]))
+    assert inspect_elf_glibc_versions(compat_lib) == ["GLIBC_2.17", "GLIBC_2.35"]
+    verify_linux_glibc_compatibility(bundle_dir)
+
+    incompat_lib = internal_dir / "libglib-2.0.so.0"
+    incompat_lib.write_bytes(_build_minimal_elf_with_verneed(["GLIBC_2.34", "GLIBC_2.43"]))
+    with pytest.raises(RuntimeError, match=r"libglib-2\.0\.so\.0.*GLIBC_2\.43"):
+        verify_linux_glibc_compatibility(bundle_dir)
+
+
+def test_linux_release_workflows_target_ubuntu_22_04() -> None:
+    build_yml = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    linux_section = build_yml.split("build-linux:")[1].split("release:")[0]
+    assert "runs-on: ubuntu-22.04" in linux_section
+    assert "ubuntu-latest" not in linux_section
+    assert "--check-glibc-only" in linux_section
+
+    deb_yml = (ROOT / ".github" / "workflows" / "build-linux-deb.yml").read_text(encoding="utf-8")
+    assert "runs-on: ubuntu-22.04" in deb_yml
+    assert "--check-glibc-only" in deb_yml
+
+    tests_yml = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    native_section = tests_yml.split("native-binary-launch:")[1]
+    assert "ubuntu-22.04" in native_section

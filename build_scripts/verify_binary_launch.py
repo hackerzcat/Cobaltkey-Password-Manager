@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import os
 import platform
+import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -13,6 +15,10 @@ from pathlib import Path
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
 MAX_LOG_TAIL_CHARS = 2000
+MAX_SUPPORTED_GLIBC = (2, 35)
+_ELF_MAGIC = b"\x7fELF"
+_SHT_GNU_VERNEED = 0x6FFFFFFE
+_GLIBC_VERSION_RE = re.compile(r"^GLIBC_(\d+)\.(\d+)(?:\.(\d+))?$")
 
 
 def _read_tail(path: Path, max_chars: int = MAX_LOG_TAIL_CHARS) -> str:
@@ -27,8 +33,140 @@ def _read_tail(path: Path, max_chars: int = MAX_LOG_TAIL_CHARS) -> str:
     return "...(truncated)\n" + text[-max_chars:]
 
 
+def _read_cstr(buf: bytes, offset: int) -> str:
+    if offset < 0 or offset >= len(buf):
+        return ""
+    end = buf.find(b"\x00", offset)
+    if end == -1:
+        end = len(buf)
+    return buf[offset:end].decode("ascii", errors="replace")
+
+
+def parse_glibc_version_tag(tag: str) -> tuple[int, int, int] | None:
+    """Parse a `GLIBC_X.Y[.Z]` symbol version tag into a comparable 3-tuple."""
+    match = _GLIBC_VERSION_RE.match(tag.strip())
+    if not match:
+        return None
+    major = int(match.group(1))
+    minor = int(match.group(2))
+    patch = int(match.group(3) or 0)
+    return (major, minor, patch)
+
+
+def inspect_elf_glibc_versions(elf_path: Path) -> list[str]:
+    """Return all unique `GLIBC_*` version requirements declared in an ELF binary/library."""
+    try:
+        with elf_path.open("rb") as fh:
+            ident = fh.read(64)
+            if len(ident) < 52 or ident[:4] != _ELF_MAGIC:
+                return []
+            data = ident + fh.read()
+    except OSError:
+        return []
+
+    ei_class = data[4]
+    ei_data = data[5]
+    endian = "<" if ei_data == 1 else ">" if ei_data == 2 else ""
+    if not endian:
+        return []
+
+    if ei_class == 2:  # ELFCLASS64
+        if len(data) < 64:
+            return []
+        e_shoff = struct.unpack_from(f"{endian}Q", data, 40)[0]
+        e_shentsize, e_shnum = struct.unpack_from(f"{endian}HH", data, 58)
+        sh_fmt = f"{endian}IIQQQQIIQQ"
+    elif ei_class == 1:  # ELFCLASS32
+        e_shoff = struct.unpack_from(f"{endian}I", data, 32)[0]
+        e_shentsize, e_shnum = struct.unpack_from(f"{endian}HH", data, 46)
+        sh_fmt = f"{endian}IIIIIIIIII"
+    else:
+        return []
+
+    if e_shoff == 0 or e_shnum == 0 or e_shentsize < struct.calcsize(sh_fmt):
+        return []
+
+    sections: list[tuple[int, int, int, int]] = []
+    for idx in range(e_shnum):
+        off = e_shoff + idx * e_shentsize
+        if off + e_shentsize > len(data):
+            break
+        fields = struct.unpack_from(sh_fmt, data, off)
+        sh_type = fields[1]
+        sh_offset = fields[4]
+        sh_size = fields[5]
+        sh_link = fields[6]
+        sections.append((sh_type, sh_offset, sh_size, sh_link))
+
+    versions: set[str] = set()
+    for sh_type, sh_offset, sh_size, sh_link in sections:
+        if sh_type != _SHT_GNU_VERNEED:
+            continue
+        if sh_link >= len(sections):
+            continue
+        _, str_off, str_size, _ = sections[sh_link]
+        if sh_offset + sh_size > len(data) or str_off + str_size > len(data):
+            continue
+        strtab = data[str_off : str_off + str_size]
+
+        pos = sh_offset
+        end = sh_offset + sh_size
+        while pos + 16 <= end:
+            _, vn_cnt, _, vn_aux, vn_next = struct.unpack_from(f"{endian}HHIII", data, pos)
+            aux_pos = pos + vn_aux
+            for _ in range(vn_cnt):
+                if aux_pos + 16 > end:
+                    break
+                _, _, _, vna_name, vna_next = struct.unpack_from(f"{endian}IHHII", data, aux_pos)
+                name = _read_cstr(strtab, vna_name)
+                if parse_glibc_version_tag(name) is not None:
+                    versions.add(name)
+                if vna_next == 0:
+                    break
+                aux_pos += vna_next
+            if vn_next == 0:
+                break
+            pos += vn_next
+
+    return sorted(
+        versions,
+        key=lambda tag: parse_glibc_version_tag(tag) or (0, 0, 0),
+    )
+
+
+def verify_linux_glibc_compatibility(
+    bundle_dir: Path,
+    *,
+    max_glibc: tuple[int, int] = MAX_SUPPORTED_GLIBC,
+) -> None:
+    """Fail if any ELF binary or shared library in `bundle_dir` requires GLIBC > `max_glibc`."""
+    limit = (max_glibc[0], max_glibc[1], 0)
+    violations: list[str] = []
+
+    for item in sorted(bundle_dir.rglob("*")):
+        if item.is_symlink() or not item.is_file():
+            continue
+        tags = inspect_elf_glibc_versions(item)
+        incompatible = [
+            tag
+            for tag in tags
+            if (parsed := parse_glibc_version_tag(tag)) is not None and parsed > limit
+        ]
+        if incompatible:
+            rel = item.relative_to(bundle_dir)
+            violations.append(f"{rel}: requires {', '.join(incompatible)}")
+
+    if violations:
+        max_str = f"{max_glibc[0]}.{max_glibc[1]}"
+        raise RuntimeError(
+            f"Incompatible GLIBC symbol version(s) detected (max supported: GLIBC_{max_str}):\n  "
+            + "\n  ".join(violations)
+            + "\nBuild the Linux bundle on Ubuntu 22.04 (GLIBC 2.35) or an equivalent sysroot."
+        )
+
+
 def check_linux_shared_libraries(binary_path: Path) -> None:
-    """Fail with a clear report if any required shared library is missing on Linux."""
+    """Fail with a clear report if any required shared library is missing or GLIBC-incompatible on Linux."""
     if platform.system() != "Linux":
         return
     result = subprocess.run(
@@ -46,6 +184,7 @@ def check_linux_shared_libraries(binary_path: Path) -> None:
         raise RuntimeError(
             "Missing shared libraries detected by ldd:\n  " + "\n  ".join(missing)
         )
+    verify_linux_glibc_compatibility(binary_path.parent)
 
 
 def verify_binary_launch(binary_path: Path, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS) -> None:
@@ -140,9 +279,21 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_TIMEOUT_SECONDS,
         help="Seconds the binary must remain running cleanly (default: 5.0).",
     )
+    parser.add_argument(
+        "--check-glibc-only",
+        action="store_true",
+        help="Only verify Linux ELF GLIBC compatibility (<= 2.35) without launching the GUI.",
+    )
     args = parser.parse_args(argv)
 
     try:
+        if args.check_glibc_only:
+            verify_linux_glibc_compatibility(args.binary.resolve().parent)
+            print(
+                f"[PASS] All ELF binaries and shared libraries in {args.binary.resolve().parent} "
+                f"are compatible with GLIBC <= {MAX_SUPPORTED_GLIBC[0]}.{MAX_SUPPORTED_GLIBC[1]}."
+            )
+            return 0
         verify_binary_launch(args.binary, timeout_seconds=args.timeout)
     except Exception as exc:
         print(f"[FAIL] Native binary launch verification failed:\n{exc}", file=sys.stderr)

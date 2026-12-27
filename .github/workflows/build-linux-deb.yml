@@ -74,12 +74,13 @@ jobs:
           test -f /usr/share/pixmaps/cobaltkey.png
           desktop-file-validate /usr/share/applications/cobaltkey.desktop
 
-          # Check for missing shared libraries
+          # Check for missing shared libraries and GLIBC compatibility (<= 2.35)
           ldd /opt/cobaltkey/CobaltKey
           if ldd /opt/cobaltkey/CobaltKey | grep -q "not found"; then
             echo "Missing shared library detected!" >&2
             exit 1
           fi
+          .venv-linux/bin/python build_scripts/verify_binary_launch.py --check-glibc-only --binary /opt/cobaltkey/CobaltKey
 
           # Headless startup test under Xvfb (timeout 5s -> 124 means app stayed running cleanly)
           TMP_DATA="$(mktemp -d)"

@@ -36,7 +36,7 @@ CobaltKey is designed around a local-first, zero-cloud model:
 | :--- | :--- | :--- | :--- |
 | **Windows** | 64-bit (`x64`) | `CobaltKey-Setup-1.0.0-win64.exe` | Unsigned build; no Python required |
 | **macOS** | Apple Silicon / Intel (host-built) | `CobaltKey-1.0.0-macOS.dmg` | Unsigned `.app` bundle; no Python required |
-| **Linux** | `amd64` (Debian / Ubuntu / Mint) | `cobaltkey_1.0.0_amd64.deb` | Unsigned `.deb` package; no Python required |
+| **Linux** | `amd64` (Ubuntu 22.04+, Debian 12+, Linux Mint 21+) | `cobaltkey_1.0.0_amd64.deb` | Unsigned `.deb` package; requires GLIBC 2.35+; no Python required |
 
 ---
 
@@ -78,6 +78,11 @@ CobaltKey installers are currently distributed as **unsigned builds**. Because t
 - Your encrypted local data folder (`~/Library/Application Support/.ckdata`) is preserved unless you delete it manually.
 
 ### Linux (Debian / Ubuntu / Linux Mint)
+
+**Supported distributions (`amd64` / `x86_64`, GLIBC 2.35+):**
+- Ubuntu 22.04 LTS, Ubuntu 24.04 LTS (and newer)
+- Debian 12 (Bookworm) and newer
+- Linux Mint 21 and newer
 
 1. Download **`cobaltkey_1.0.0_amd64.deb`** from [GitHub Releases](https://github.com/hackerzcat/Cobaltkey-Password-Manager/releases/tag/v1.0.0).
 2. Install using your graphical Software/Package Manager (double-click the `.deb` file and click **Install**), or install via terminal so `apt` resolves any required system libraries automatically:

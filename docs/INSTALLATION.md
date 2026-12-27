@@ -48,6 +48,13 @@ End users should download installers exclusively from the official [GitHub Relea
 
 ### Linux (Debian / Ubuntu / Linux Mint)
 
+**Supported Distributions (`amd64` / `x86_64`, GLIBC 2.35+):**
+- **Ubuntu**: 22.04 LTS, 24.04 LTS, and newer
+- **Debian**: 12 (Bookworm) and newer
+- **Linux Mint**: 21 and newer
+
+> **Compatibility Note:** Release `.deb` packages are built on Ubuntu 22.04 (GLIBC 2.35) and verified so bundled ELF binaries and shared libraries do not require GLIBC symbols newer than `GLIBC_2.35`.
+
 1. **Download**: Get **`cobaltkey_1.0.0_amd64.deb`** from [GitHub Releases](https://github.com/hackerzcat/Secure-Password-Manager/releases).
 2. **Install**:
    - **Graphical**: Double-click `cobaltkey_1.0.0_amd64.deb` and click **Install** in your Software/Package Manager.
