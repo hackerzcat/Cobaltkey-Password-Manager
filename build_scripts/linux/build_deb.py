@@ -124,8 +124,11 @@ def assemble_deb_tree(
         d.mkdir(parents=True, exist_ok=True)
 
     shutil.copytree(bundle_dir, opt_dir, symlinks=True, dirs_exist_ok=True)
+    gio_modules_dir = opt_dir / "_internal" / "gio_modules"
+    gio_modules_dir.mkdir(parents=True, exist_ok=True)
     if os.name != "nt":
         os.chmod(opt_dir / "CobaltKey", 0o755)
+        os.chmod(gio_modules_dir, 0o755)
         (usr_bin / "cobaltkey").symlink_to("/opt/cobaltkey/CobaltKey")
 
     shutil.copy2(desktop_src, apps_dir / "cobaltkey.desktop")

@@ -80,6 +80,9 @@ def test_assemble_deb_tree_layout_and_metadata(tmp_path: Path) -> None:
     deb_root = assemble_deb_tree(mock_bundle, tmp_path / "deb_pkg")
 
     assert (deb_root / "opt" / "cobaltkey" / "CobaltKey").is_file()
+    gio_modules_dir = deb_root / "opt" / "cobaltkey" / "_internal" / "gio_modules"
+    assert gio_modules_dir.is_dir()
+    assert list(gio_modules_dir.iterdir()) == []
     assert (deb_root / "usr" / "share" / "applications" / "cobaltkey.desktop").is_file()
     assert (deb_root / "usr" / "share" / "icons" / "hicolor" / "512x512" / "apps" / "cobaltkey.png").is_file()
     assert (deb_root / "usr" / "share" / "pixmaps" / "cobaltkey.png").is_file()
@@ -233,3 +236,57 @@ def test_linux_release_workflows_target_ubuntu_22_04() -> None:
     tests_yml = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
     native_section = tests_yml.split("native-binary-launch:")[1]
     assert "ubuntu-22.04" in native_section
+
+
+def test_linux_spec_registers_gio_rthook_and_excludes_gvfs() -> None:
+    spec_text = (ROOT / "build_scripts" / "linux" / "CobaltKey.spec").read_text(encoding="utf-8")
+    assert "rthook_linux_gio.py" in spec_text
+    assert "libgvfs" in spec_text
+    assert "gio/modules" in spec_text
+
+
+def test_verify_linux_bundle_rejects_bundled_gvfs_modules(tmp_path: Path) -> None:
+    bundle_dir = tmp_path / "CobaltKey-Linux"
+    gvfs_dir = bundle_dir / "_internal" / "gio" / "modules"
+    gvfs_dir.mkdir(parents=True)
+    (gvfs_dir / "libgvfsdbus.so").write_bytes(_build_minimal_elf_with_verneed(["GLIBC_2.35"]))
+
+    with pytest.raises(RuntimeError, match=r"forbidden host GIO/GVFS module bundled"):
+        verify_linux_glibc_compatibility(bundle_dir)
+
+
+def test_linux_gio_isolation_runtime_hook_and_main_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+    from build_scripts.linux import rthook_linux_gio
+    from src import main as app_main
+
+    meipass = tmp_path / "_internal"
+    gio_dir = meipass / "gio_modules"
+    gio_dir.mkdir(parents=True)
+
+    # Non-Linux or non-frozen must be a no-op
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert app_main.configure_linux_runtime_env() is False
+
+    # Frozen Linux must isolate GIO_MODULE_DIR, clear GIO_EXTRA_MODULES, and set GIO_USE_VFS=local
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(meipass), raising=False)
+    monkeypatch.setenv("GIO_EXTRA_MODULES", "/usr/lib/x86_64-linux-gnu/gio/modules")
+    monkeypatch.delenv("GIO_MODULE_DIR", raising=False)
+    monkeypatch.delenv("GIO_USE_VFS", raising=False)
+    monkeypatch.delenv("GVFS_DISABLE_FUSE", raising=False)
+
+    rthook_linux_gio._isolate_linux_gio_modules()
+    assert os.environ["GIO_MODULE_DIR"] == str(gio_dir)
+    assert "GIO_EXTRA_MODULES" not in os.environ
+    assert os.environ["GIO_USE_VFS"] == "local"
+    assert os.environ["GVFS_DISABLE_FUSE"] == "1"
+
+    monkeypatch.setenv("GIO_EXTRA_MODULES", "/some/system/gio")
+    assert app_main.configure_linux_runtime_env() is True
+    assert os.environ["GIO_MODULE_DIR"] == str(gio_dir)
+    assert "GIO_EXTRA_MODULES" not in os.environ

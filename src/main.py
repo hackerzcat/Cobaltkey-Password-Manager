@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -135,14 +137,42 @@ def _migrate_existing_data_if_needed(resolved_dir: Path) -> None:
                 break
 
 
+def configure_linux_runtime_env() -> bool:
+    """Isolate bundled Linux GLib/GIO from incompatible host GIO/GVFS modules.
+
+    Returns True when isolation was applied (frozen Linux bundle), False otherwise.
+    """
+    if not sys.platform.startswith("linux") or not getattr(sys, "frozen", False):
+        return False
+
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if bundle_root:
+        gio_dir = os.path.join(bundle_root, "gio_modules")
+        if not os.path.isdir(gio_dir):
+            gio_dir = os.path.join(bundle_root, "__cobaltkey_no_gio_modules__")
+        os.environ["GIO_MODULE_DIR"] = gio_dir
+
+    os.environ.pop("GIO_EXTRA_MODULES", None)
+    os.environ.setdefault("GIO_USE_VFS", "local")
+    os.environ.setdefault("GVFS_DISABLE_FUSE", "1")
+    return True
+
+
 def run_app(data_dir: Path | None = None) -> int:
     """Initialize concealed local storage, logging, and launch the desktop GUI."""
+    gio_isolated = configure_linux_runtime_env()
     resolved_dir = ensure_secure_directory(get_app_data_dir(data_dir))
     if data_dir is None:
         _migrate_existing_data_if_needed(resolved_dir)
     else:
         migrate_storage_layout(resolved_dir, resolved_dir)
     configure_logging(resolved_dir)
+    if gio_isolated:
+        logging.getLogger("cobaltkey.runtime").info(
+            "Linux GIO module isolation active (GIO_USE_VFS=%s, GIO_MODULE_DIR=%s)",
+            os.environ.get("GIO_USE_VFS", ""),
+            os.environ.get("GIO_MODULE_DIR", ""),
+        )
 
     app = QApplication.instance()
     owns_app = app is None

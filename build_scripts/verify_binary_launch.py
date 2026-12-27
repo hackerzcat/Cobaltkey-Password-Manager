@@ -19,6 +19,10 @@ MAX_SUPPORTED_GLIBC = (2, 35)
 _ELF_MAGIC = b"\x7fELF"
 _SHT_GNU_VERNEED = 0x6FFFFFFE
 _GLIBC_VERSION_RE = re.compile(r"^GLIBC_(\d+)\.(\d+)(?:\.(\d+))?$")
+_LINUX_NATIVE_ERROR_RE = re.compile(
+    r"(undefined symbol:|Failed to load module:|libgvfs|GLIBC_\d+\.\d+.*not found)",
+    re.IGNORECASE,
+)
 
 
 def _read_tail(path: Path, max_chars: int = MAX_LOG_TAIL_CHARS) -> str:
@@ -146,6 +150,12 @@ def verify_linux_glibc_compatibility(
     for item in sorted(bundle_dir.rglob("*")):
         if item.is_symlink() or not item.is_file():
             continue
+        rel_posix = item.relative_to(bundle_dir).as_posix().lower()
+        if "libgvfs" in item.name.lower() or "gio/modules/" in rel_posix:
+            violations.append(
+                f"{item.relative_to(bundle_dir)}: forbidden host GIO/GVFS module bundled"
+            )
+            continue
         tags = inspect_elf_glibc_versions(item)
         incompatible = [
             tag
@@ -261,6 +271,14 @@ def verify_binary_launch(binary_path: Path, *, timeout_seconds: float = DEFAULT_
                 f"expected runtime log ({diag_log})."
                 + (f"\n--- stderr ---\n{stderr_tail}" if stderr_tail else "")
             )
+
+        if platform.system() == "Linux":
+            for stream_name, log_path in (("stderr", stderr_log), ("stdout", stdout_log)):
+                text = _read_tail(log_path, max_chars=8000)
+                if text and _LINUX_NATIVE_ERROR_RE.search(text):
+                    raise RuntimeError(
+                        f"Native library/GIO/GLib error detected on Linux {stream_name}:\n{text}"
+                    )
 
 
 def main(argv: list[str] | None = None) -> int:

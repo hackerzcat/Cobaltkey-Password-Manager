@@ -49,10 +49,20 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[str(ROOT / "build_scripts" / "linux" / "rthook_linux_gio.py")],
     excludes=excludes,
     noarchive=False,
     optimize=2,
 )
+
+# Never bundle host GVFS or GIO modules that can conflict across GLib versions.
+a.binaries = [
+    entry
+    for entry in a.binaries
+    if "libgvfs" not in entry[0].lower() and "gio/modules" not in entry[0].replace("\\", "/").lower()
+]
 
 pyz = PYZ(a.pure)
 
