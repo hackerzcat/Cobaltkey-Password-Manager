@@ -6,6 +6,11 @@
 build_scripts/linux/*.py text eol=lf
 build_scripts/linux/*.spec text eol=lf
 
+# Exclude installer folders from source archives
+windows_installer/ export-ignore
+linux_installer/ export-ignore
+macos_installer/ export-ignore
+
 # Binary files
 *.deb binary
 *.exe binary
